@@ -74,7 +74,7 @@ class AstroqueryResolver(BaseConeSearchResolver):
                 "query_archive",
                 "limit_to_science_products",
                 "dataset", "ra_key", "dec_key",
-                "radius_follow_viewer_fov"
+                "radius_sync_with_viewer_fov"
             ],
         )
 

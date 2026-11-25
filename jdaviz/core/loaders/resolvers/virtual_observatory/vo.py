@@ -76,7 +76,7 @@ class VOResolver(BaseConeSearchResolver):
                 "max_results",
                 "query_archive",
                 "dataset", "ra_key", "dec_key",
-                "radius_follow_viewer_fov"
+                "radius_sync_with_viewer_fov"
             ],
         )
 
