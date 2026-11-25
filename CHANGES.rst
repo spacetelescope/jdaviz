@@ -6,6 +6,9 @@ New Features
 
 - Allow pulling coordinates from metadata for astroquery and VO search. [#4571]
 
+- Allow user to toggle whether to use the viewer FOV as the radius for a
+  query in the astroquery and VO loaders. [#4576]
+
 Mosviz
 ^^^^^^
 
