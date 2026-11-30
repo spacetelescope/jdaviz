@@ -74,7 +74,8 @@ class AstroqueryResolver(BaseConeSearchResolver, DatasetSelectMixin):
                 "telescope",
                 "max_results",
                 "query_archive",
-                "limit_to_science_products"
+                "limit_to_science_products",
+                "dataset", "ra_key_from_metadata", "dec_key_from_metadata"
             ],
         )
 
