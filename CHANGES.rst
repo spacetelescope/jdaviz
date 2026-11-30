@@ -4,7 +4,7 @@
 Bug Fixes
 ---------
 
-- Improves layout of "about" menu. [#4564, #4572]
+- Improves layout of "about" menu. [#4564, #4572, #4578]
 
 - Fix a divide by zero error when there is only one flag in the DQ extension. [#4565]
 
