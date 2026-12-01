@@ -1151,6 +1151,29 @@ def test_align_by_and_astroquery_loader(deconfigged_helper, image_nddata_wcs,
     assert len(astroquery_loader.source)
 
 
+def test_astroquery_from_metadata(deconfigged_helper, image_hdu_wcs):
+    hdu = image_hdu_wcs
+    hdu.header.update({"RA": 240,
+                       "DEC": 43,
+                       "RA_V1": 238,
+                       "DEC_V1": 42,
+                       "RAMP_VAL": 0})
+
+    deconfigged_helper.load(hdu, data_label="Test")
+
+    ldr = deconfigged_helper.loaders['astroquery']
+    ldr.search_input = "Metadata"
+
+    assert len(ldr.ra_key.choices) == 2
+    assert len(ldr.dec_key.choices) == 2
+
+    ldr.ra_key = "RA_V1"
+    ldr.dec_key = "DEC_V1"
+
+    assert float(ldr.source.split(' ')[0]) == 238.
+    assert float(ldr.source.split(' ')[1]) == 42.
+
+
 @pytest.mark.remote_data
 @pytest.mark.parametrize(
     ('gwcs_to_fits_sip', 'expected_cls'),

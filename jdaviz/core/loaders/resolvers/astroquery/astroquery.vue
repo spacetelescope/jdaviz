@@ -130,7 +130,7 @@
             ></plugin-select>
           </v-col>
         </j-flex-row>
-        <j-flex-row class="justify-left">
+        <j-flex-row class="justify-left" style="margin-top: -24px">
           <v-col cols="6">
             <span class="text-medium-emphasis" style="font-size: 0.875rem;">{{ source.split(' ')[0] }}</span>
           </v-col>
