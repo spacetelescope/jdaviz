@@ -1130,13 +1130,13 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin):
         )
 
         # Let the user select which matching key from the metadata to use for the coords
-        self.ra_key_from_metadata = SelectPluginComponent(
+        self.ra_key = SelectPluginComponent(
             self,
             items="potential_ra_keys",
             selected="ra_key_selected",
             default_mode='first',
         )
-        self.dec_key_from_metadata = SelectPluginComponent(
+        self.dec_key = SelectPluginComponent(
             self,
             items="potential_dec_keys",
             selected="dec_key_selected",

@@ -114,7 +114,7 @@
               :show_if_single_entry="false"
               label="RA key"
               hint="Select metadata key to use for RA"
-              api_hint='ldr.ra_key_from_metadata ='
+              api_hint='ldr.ra_key ='
               :api_hints_enabled="api_hints_enabled"
             ></plugin-select>
           </v-col>
@@ -125,7 +125,7 @@
               :show_if_single_entry="false"
               label="Dec key"
               hint="Select metadata key to use for Dec"
-              api_hint='ldr.dec_key_from_metadata ='
+              api_hint='ldr.dec_key ='
               :api_hints_enabled="api_hints_enabled"
             ></plugin-select>
           </v-col>
