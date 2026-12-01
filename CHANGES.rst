@@ -30,6 +30,9 @@ Bug Fixes
 
 * Improves layout of "about" menu. [#4564, #4572]
 
+* Skip installing ``PySide6`` on Python 3.15+, where it breaks lazy imports, and
+  improve the error message for ``jdaviz --browser qt`` when Qt is unavailable. [#4574]
+
 Mosviz
 ^^^^^^
 
