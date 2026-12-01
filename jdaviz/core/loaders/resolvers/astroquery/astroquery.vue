@@ -106,7 +106,7 @@
           :api_hints_enabled="api_hints_enabled"
           hint="Select the data from which to retrieve target coordinates."
         />
-        <v-row>
+        <j-flex-row>
           <v-col>
             <plugin-select
               :items="potential_ra_keys.map(i => i.label)"
@@ -129,8 +129,15 @@
               :api_hints_enabled="api_hints_enabled"
             ></plugin-select>
           </v-col>
-        </v-row>
-        <span class="text-medium-emphasis" style="font-size: 0.875rem; margin-top: -6px; padding-left: 8px">{{ source }}</span>
+        </j-flex-row>
+        <j-flex-row class="justify-left">
+          <v-col cols="6">
+            <span class="text-medium-emphasis" style="font-size: 0.875rem;">{{ source.split(' ')[0] }}</span>
+          </v-col>
+          <v-col cols="6">
+            <span class="text-medium-emphasis" style="font-size: 0.875rem;">{{ source.split(' ')[1] }}</span>
+          </v-col>
+        </j-flex-row>
       </div>
 
       <!-- Catalog mode -->
