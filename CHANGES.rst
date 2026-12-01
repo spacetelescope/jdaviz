@@ -8,6 +8,9 @@ Bug Fixes
 
 - Fix a divide by zero error when there is only one flag in the DQ extension. [#4565]
 
+* Skip installing ``PySide6`` on Python 3.15+, where it breaks lazy imports, and
+  improve the error message for ``jdaviz --browser qt`` when Qt is unavailable. [#4574]
+
 Mosviz
 ^^^^^^
 
