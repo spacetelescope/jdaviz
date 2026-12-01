@@ -29,6 +29,8 @@ jobs:
 
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
+        # PySide6 6.12 is incompatible with Python 3.15+ lazy imports (see #4574).
+        # Check PySide6 compatibility before moving the standalone build to 3.15+.
         python-version: "3.12"
 
     - uses: ConorMacBride/install-package@3e7ad059e07782ee54fa35f827df52aae0626f30 # v1.1.0
@@ -121,6 +123,8 @@ jobs:
 
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
+        # PySide6 6.12 is incompatible with Python 3.15+ lazy imports (see #4574).
+        # Check PySide6 compatibility before moving the standalone build to 3.15+.
         python-version: "3.12"
 
     - name: Install pysiaf
