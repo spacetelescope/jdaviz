@@ -7,6 +7,7 @@ from specutils import Spectrum
 
 from jdaviz.core.loaders.importers.mos import mos
 from jdaviz.core.loaders.importers.mos.mos import MOSImporter
+from jdaviz.utils import in_dec_comps, in_ra_comps
 
 
 def _write_x1d(path, flux_offset=0, **header):
@@ -21,7 +22,24 @@ def _write_x1d(path, flux_offset=0, **header):
     fits.HDUList([fits.PrimaryHDU(), hdu]).writeto(path)
 
 
-class TestMOSImporter:
+class _MOSDirTests:
+    """
+    Shared setup for tests that import a ``mos_dir`` fixture (defined by each
+    subclass). Not collected by pytest since the name doesn't start with 'test'.
+    """
+    @pytest.fixture(autouse=True)
+    def _setup(self, deconfigged_helper, mos_dir):
+        self.helper = deconfigged_helper
+        self.helper._app.state.dev_mos_loader = True
+        self.mos_dir = mos_dir
+
+    def _loader_for_mos_dir(self, path=None):
+        ldr = self.helper.loaders['file']
+        ldr.filepath = str(path or self.mos_dir)
+        return ldr
+
+
+class TestMOSImporter(_MOSDirTests):
     """
     Tests for the MOS importer that all share a single on-disk MOS directory.
     """
@@ -64,17 +82,6 @@ class TestMOSImporter:
         transposed_mos_spectrum2d_as_hdulist.writeto(path / 'transposed_s2d.fits')
 
         return path
-
-    @pytest.fixture(autouse=True)
-    def _setup(self, deconfigged_helper, mos_dir):
-        self.helper = deconfigged_helper
-        self.helper._app.state.dev_mos_loader = True
-        self.mos_dir = mos_dir
-
-    def _loader_for_mos_dir(self):
-        ldr = self.helper.loaders['file']
-        ldr.filepath = str(self.mos_dir)
-        return ldr
 
     def _assert_visible(self, viewer_label, expected):
         """
@@ -181,11 +188,21 @@ class TestMOSImporter:
         assert viewers['Image'].data_menu.data_labels_loaded == ['mosdir_jw00000_i2d']
         assert viewers['Source Catalog Table'].data_menu.data_labels_loaded == ['mosdir_jw00000_cat']  # noqa
 
-        # everything is loaded into the viewers,
-        # but only one entry per viewer should be visible
-        self._assert_visible('1D Spectrum', ['mosdir_jw00000_x1d'])
-        self._assert_visible('2D Spectrum', ['mosdir_jw00000_s2d'])
-        self._assert_visible('Image', ['mosdir_jw00000_i2d'])
+        # everything is loaded into the viewers, but only one entry per viewer should
+        # be visible (both in the data menu and in the layers drawn by the viewer)
+        for viewer_label, visible_label in (('1D Spectrum', 'mosdir_jw00000_x1d'),
+                                            ('2D Spectrum', 'mosdir_jw00000_s2d'),
+                                            ('Image', 'mosdir_jw00000_i2d')):
+            self._assert_visible(viewer_label, [visible_label])
+
+            layers = self.helper._app.get_viewer(viewer_label).layers
+            assert [layer.layer.label
+                    for layer in layers if layer.state.visible] == [visible_label]
+
+            drawn = {layer.layer.label: layer.line_mark.visible
+                     for layer in layers if getattr(layer, 'line_mark', None) is not None}
+            assert [label for label, visible in drawn.items() if visible] == [
+                label for label in [visible_label] if label in drawn]
 
         # the single failing file is reported inline (and in the logger history)
         messages = importer.loader_message_items
@@ -217,26 +234,6 @@ class TestMOSImporter:
         assert importer.data_label_value == 'jw01234'
         assert set(importer.data_label_suffices) == {
             '_s001_x1d', '_o001_x1d', '_s002_x1d', '_jw012345_x1d', '_other_x1d'}
-
-    def test_show_single_layer_per_viewer(self):
-        """
-        Check that only a single layer is visible in each viewer.
-        """
-        self._loader_for_mos_dir().load()
-
-        for viewer_label, visible_label in (('1D Spectrum', 'mosdir_jw00000_x1d'),
-                                            ('2D Spectrum', 'mosdir_jw00000_s2d'),
-                                            ('Image', 'mosdir_jw00000_i2d')):
-            self._assert_visible(viewer_label, [visible_label])
-
-            layers = self.helper._app.get_viewer(viewer_label).layers
-            assert [layer.layer.label
-                    for layer in layers if layer.state.visible] == [visible_label]
-
-            drawn = {layer.layer.label: layer.line_mark.visible
-                     for layer in layers if getattr(layer, 'line_mark', None) is not None}
-            assert [label for label, visible in drawn.items() if visible] == [
-                label for label in [visible_label] if label in drawn]
 
     def test_reimport_into_existing_viewers(self):
         """
@@ -330,7 +327,7 @@ class TestMOSImporter:
                     for msg in importer.loader_message_items])
 
 
-class TestMOSCatalogFromInput:
+class TestMOSCatalogFromInput(_MOSDirTests):
     """
     Tests for building a source catalog from the imported data when the MOS
     directory doesn't provide one.
@@ -353,15 +350,19 @@ class TestMOSCatalogFromInput:
         _write_x1d(path / 'jw00004_x1d.fits', 4, SRCRA=30.0, SRCDEC=15.0)
         return path
 
-    @pytest.fixture(autouse=True)
-    def _setup(self, deconfigged_helper, mos_dir):
-        self.helper = deconfigged_helper
-        self.helper._app.state.dev_mos_loader = True
-        self.mos_dir = mos_dir
+    @pytest.fixture(scope='class')
+    @classmethod
+    def no_source_ids_dir(cls, tmp_path_factory):
+        """
+        A minimal MOS directory whose single spectrum has a position but no source ID.
+        """
+        path = tmp_path_factory.mktemp('mos_no_source_ids_root') / 'nosourceids'
+        path.mkdir()
+        _write_x1d(path / 'jw00000_x1d.fits', SRCRA=10.0, SRCDEC=-5.0)
+        return path
 
     def _load(self, path=None):
-        ldr = self.helper.loaders['file']
-        ldr.filepath = str(path or self.mos_dir)
+        ldr = self._loader_for_mos_dir(path)
         importer = ldr.importer._obj
         ldr.load()
         return importer
@@ -381,9 +382,6 @@ class TestMOSCatalogFromInput:
         assert not any(item['color'] in ('error', 'warning')
                        for item in importer.loader_message_items)
 
-    def test_build_catalog_from_input(self):
-        importer = self._load()
-
         # only the imported entries contribute to the catalog
         imported_labels = {'1D Spectrum': ['mosnocat_jw00002_x1d', 'mosnocat_jw00003_x1d']}
         catalog = importer._build_catalog_from_input(imported_labels)
@@ -396,30 +394,26 @@ class TestMOSCatalogFromInput:
         assert importer._build_catalog_from_input(imported_labels) is None
         assert importer._build_catalog_from_input({}) is None
 
-    def test_no_catalog_without_source_ids(self, tmp_path):
-        dir_path = tmp_path / 'nosourceids'
-        dir_path.mkdir()
-        _write_x1d(dir_path / 'jw00000_x1d.fits', SRCRA=10.0, SRCDEC=-5.0)
-
-        self._load(dir_path)
+    def test_no_catalog_without_source_ids(self, no_source_ids_dir):
+        self._load(no_source_ids_dir)
 
         labels = [data.label for data in self.helper._app.data_collection]
         assert labels == ['nosourceids_jw00000_x1d']
 
-    def test_catalog_failure_is_reported(self, monkeypatch):
+    def test_catalog_failure_is_reported(self, monkeypatch, no_source_ids_dir):
         def _raise(*args, **kwargs):
             raise RuntimeError('boom')
 
         monkeypatch.setattr(MOSImporter, '_build_catalog_from_input', _raise)
-        importer = self._load()
+        importer = self._load(no_source_ids_dir)
 
         # the spectra are still imported and the summary still reported
-        labels = {data.label for data in self.helper._app.data_collection}
-        assert labels == {f'mosnocat_jw0000{index}_x1d' for index in range(5)}
+        labels = [data.label for data in self.helper._app.data_collection]
+        assert labels == ['nosourceids_jw00000_x1d']
 
         texts = [item['text'] for item in importer.loader_message_items]
         assert 'Failed to build source catalog from imported data: boom' in texts
-        assert '5 files imported.' in texts
+        assert '1 files imported.' in texts
 
 
 class TestIterInputFiles:
@@ -466,3 +460,18 @@ class TestIterInputFiles:
 
         paths = [path for path, _ in results]
         assert paths == sorted(paths)
+
+
+@pytest.mark.parametrize(('meta', 'preferred_key', 'matches_coord', 'expected'), [
+    ({'SRCRA': 10.0, 'RA_OBJ': 20.0}, 'SRCRA', in_ra_comps, 10.0),
+    # numeric strings are converted
+    ({'SRCDEC': '-5.5'}, 'SRCDEC', in_dec_comps, -5.5),
+    # non-numeric values are skipped in favor of the next candidate
+    ({'SRCRA': 'unknown', 'RADESYS': 'ICRS', 'RA_OBJ': 20.0}, 'SRCRA', in_ra_comps, 20.0),
+    # excluded words don't count as a match, even for uppercase (FITS) keys
+    ({'RADIUS': 1.0}, 'SRCRA', in_ra_comps, None),
+    ({'OBJECT': 'target'}, 'SRCDEC', in_dec_comps, None),
+    ({}, 'SRCRA', in_ra_comps, None),
+])
+def test_get_meta_coord(meta, preferred_key, matches_coord, expected):
+    assert MOSImporter._get_meta_coord(meta, preferred_key, matches_coord) == expected
