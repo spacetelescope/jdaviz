@@ -2,11 +2,23 @@ import numpy as np
 import pytest
 from astropy import units as u
 from astropy.io import fits
-from astropy.table import Table
+from astropy.table import QTable, Table
 from specutils import Spectrum
 
 from jdaviz.core.loaders.importers.mos import mos
 from jdaviz.core.loaders.importers.mos.mos import MOSImporter
+
+
+def _write_x1d(path, flux_offset=0, **header):
+    """
+    Write a tabular 1D spectrum to ``path`` with ``header`` added to the table
+    extension (where JWST stores e.g. ``SOURCEID``, ``SRCRA`` and ``SRCDEC``).
+    """
+    table = QTable({'wavelength': np.arange(1, 11) * u.um,
+                    'flux': (np.arange(1, 11) + flux_offset) * u.Jy})
+    hdu = fits.table_to_hdu(table)
+    hdu.header.update(header)
+    fits.HDUList([fits.PrimaryHDU(), hdu]).writeto(path)
 
 
 class TestMOSImporter:
@@ -182,6 +194,30 @@ class TestMOSImporter:
         assert messages[1]['text'] == ('1 of 7 files could not be imported '
                                        '(jw00001_i2d.fits).')
 
+    def test_data_label_suffices_strip_directory_name(self, tmp_path):
+        """
+        A leading directory name is stripped from the per-file suffix (since it is
+        already the default data-label prefix), but only at a separator boundary.
+        """
+        dir_path = tmp_path / 'jw01234'
+        dir_path.mkdir()
+        for filename in ('jw01234_s001_x1d.fits',  # stripped at '_'
+                         'jw01234-o001_x1d.fits',  # stripped at '-'
+                         'jw01234_s002_x1d.fits.gz',  # stripped after removing extension
+                         'jw012345_x1d.fits',  # partial match, left intact
+                         'other_x1d.fits'):  # no match, left intact
+            fits.PrimaryHDU(np.arange(10.)).writeto(dir_path / filename)
+
+        resolver = self.helper.loaders['object']._obj
+        importer = MOSImporter(app=self.helper._app,
+                               resolver=resolver,
+                               parser=None,
+                               input=dir_path)
+
+        assert importer.data_label_value == 'jw01234'
+        assert set(importer.data_label_suffices) == {
+            '_s001_x1d', '_o001_x1d', '_s002_x1d', '_jw012345_x1d', '_other_x1d'}
+
     def test_show_single_layer_per_viewer(self):
         """
         Check that only a single layer is visible in each viewer.
@@ -292,6 +328,98 @@ class TestMOSImporter:
         # loader message items per _report_import_summary
         assert any([image_failure_loader_msg in msg['text']
                     for msg in importer.loader_message_items])
+
+
+class TestMOSCatalogFromInput:
+    """
+    Tests for building a source catalog from the imported data when the MOS
+    directory doesn't provide one.
+    """
+    @pytest.fixture(scope='class')
+    @classmethod
+    def mos_dir(cls, tmp_path_factory):
+        path = tmp_path_factory.mktemp('mos_catalog_root') / 'mosnocat'
+        path.mkdir()
+
+        # source 101 has two spectra and should only appear once in the catalog
+        _write_x1d(path / 'jw00000_x1d.fits', 0, SOURCEID=101, SRCRA=10.0, SRCDEC=-5.0)
+        _write_x1d(path / 'jw00001_x1d.fits', 1, SOURCEID=101, SRCRA=10.0, SRCDEC=-5.0)
+        # without SRCRA/SRCDEC, fall back on other RA/Dec-like keywords, skipping
+        # any whose value isn't numeric
+        _write_x1d(path / 'jw00002_x1d.fits', 2, SOURCEID=102, RADESYS='ICRS',
+                   RA_OBJ=20.0, DEC_OBJ=5.0)
+        # sources without a position or ID can't be placed in the catalog
+        _write_x1d(path / 'jw00003_x1d.fits', 3, SOURCEID=103)
+        _write_x1d(path / 'jw00004_x1d.fits', 4, SRCRA=30.0, SRCDEC=15.0)
+        return path
+
+    @pytest.fixture(autouse=True)
+    def _setup(self, deconfigged_helper, mos_dir):
+        self.helper = deconfigged_helper
+        self.helper._app.state.dev_mos_loader = True
+        self.mos_dir = mos_dir
+
+    def _load(self, path=None):
+        ldr = self.helper.loaders['file']
+        ldr.filepath = str(path or self.mos_dir)
+        importer = ldr.importer._obj
+        ldr.load()
+        return importer
+
+    def test_catalog_built_from_metadata(self):
+        importer = self._load()
+
+        dc = self.helper._app.data_collection
+        assert 'mosnocat_catalog' in [data.label for data in dc]
+
+        catalog = dc['mosnocat_catalog'].get_object(QTable)
+        assert list(catalog['ID']) == [101, 102]
+        np.testing.assert_allclose(catalog['RA'].to_value(u.deg), [10.0, 20.0])
+        np.testing.assert_allclose(catalog['DEC'].to_value(u.deg), [-5.0, 5.0])
+
+        # building the catalog is not reported as a failure
+        assert not any(item['color'] in ('error', 'warning')
+                       for item in importer.loader_message_items)
+
+    def test_build_catalog_from_input(self):
+        importer = self._load()
+
+        # only the imported entries contribute to the catalog
+        imported_labels = {'1D Spectrum': ['mosnocat_jw00002_x1d', 'mosnocat_jw00003_x1d']}
+        catalog = importer._build_catalog_from_input(imported_labels)
+        assert list(catalog['ID']) == [102]
+        assert catalog['RA'].unit == u.deg
+        assert catalog['DEC'].unit == u.deg
+
+        # no entry with both an ID and a position
+        imported_labels = {'1D Spectrum': ['mosnocat_jw00003_x1d', 'mosnocat_jw00004_x1d']}
+        assert importer._build_catalog_from_input(imported_labels) is None
+        assert importer._build_catalog_from_input({}) is None
+
+    def test_no_catalog_without_source_ids(self, tmp_path):
+        dir_path = tmp_path / 'nosourceids'
+        dir_path.mkdir()
+        _write_x1d(dir_path / 'jw00000_x1d.fits', SRCRA=10.0, SRCDEC=-5.0)
+
+        self._load(dir_path)
+
+        labels = [data.label for data in self.helper._app.data_collection]
+        assert labels == ['nosourceids_jw00000_x1d']
+
+    def test_catalog_failure_is_reported(self, monkeypatch):
+        def _raise(*args, **kwargs):
+            raise RuntimeError('boom')
+
+        monkeypatch.setattr(MOSImporter, '_build_catalog_from_input', _raise)
+        importer = self._load()
+
+        # the spectra are still imported and the summary still reported
+        labels = {data.label for data in self.helper._app.data_collection}
+        assert labels == {f'mosnocat_jw0000{index}_x1d' for index in range(5)}
+
+        texts = [item['text'] for item in importer.loader_message_items]
+        assert 'Failed to build source catalog from imported data: boom' in texts
+        assert '5 files imported.' in texts
 
 
 class TestIterInputFiles:
