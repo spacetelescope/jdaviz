@@ -9,8 +9,6 @@ Mosviz
 
 API Changes
 -----------
-- Use global display units by default when calling `get_regions` and `get_data`,
-  this can be manually toggled off by setting `use_display_units=False`. [#4577]
 
 Mosviz
 ^^^^^^

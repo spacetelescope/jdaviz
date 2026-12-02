@@ -869,7 +869,7 @@ class ConfigHelper(HubListener):
 
         return self._handle_display_units(data, use_display_units)
 
-    def get_data(self, data_label=None, cls=None, use_display_units=True, **kwargs):
+    def get_data(self, data_label=None, cls=None, use_display_units=False, **kwargs):
         """
         Returns data with name equal to data_label of type cls.
 
