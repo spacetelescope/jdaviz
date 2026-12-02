@@ -1348,7 +1348,7 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin):
                 coord_matches = coord_matches | self._coord_from_meta_dict(coord, value)
                 continue
 
-            tokens = re.split(r'[\s_\-\.]+', str(key).lower().strip())
+            tokens = re.split(r'[\s_.-]+', str(key).lower().strip())
 
             if any(token in COORD_WORDS_TO_EXCLUDE for token in tokens):
                 continue
