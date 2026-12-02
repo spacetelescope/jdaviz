@@ -51,6 +51,9 @@ _MOS_PRODUCTS = {
 
 _MAX_DEPTH = 3
 
+# separators allowed between the directory name and the remainder of a filename
+_LABEL_SEPARATORS = '_-.'
+
 
 def _iter_input_files(dir_path):
     """
@@ -319,13 +322,26 @@ class MOSImporter(BaseImporterToDataCollection):
         if input_path is None or not input_path.is_dir():
             return []
 
+        dir_name = input_path.name
+
         def _label_suffix(filename):
             """
-            Build the per-file data-label suffix by stripping any (compression) extension.
+            Build the per-file data label suffix by stripping any compression extension
+            and, since the directory name is the default data label prefix, any leading
+            directory name to avoid duplication in the data label.
             """
             if filename.lower().endswith('.gz'):
                 filename = Path(filename).stem
-            return str(Path(filename).stem)
+            suffix = str(Path(filename).stem)
+            # only strip at a separator boundary so that partial matches (e.g.
+            # directory 'jw01' and file 'jw01538_...') are left intact
+            if (dir_name and len(suffix) > len(dir_name)
+                    and suffix.startswith(dir_name)
+                    and suffix[len(dir_name)] in _LABEL_SEPARATORS):
+                stripped = suffix[len(dir_name):].lstrip(_LABEL_SEPARATORS)
+                if stripped:
+                    suffix = stripped
+            return suffix
 
         return [{'path': path,
                  'product_type': product_type,
