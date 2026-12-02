@@ -3,7 +3,9 @@ from collections import Counter
 from functools import cached_property
 from pathlib import Path
 
+import astropy.units as u
 from astropy.io import fits
+from astropy.table import QTable
 from traitlets import Any, Bool, List, Unicode, observe
 
 from jdaviz.core.events import NewViewerMessage
@@ -12,6 +14,7 @@ from jdaviz.core.loaders.resolvers import find_matching_resolver
 from jdaviz.core.loaders.importers import BaseImporterToDataCollection
 from jdaviz.core.template_mixin import ViewerSelectCreateNew, with_spinner
 from jdaviz.core.user_api import ImporterUserApi
+from jdaviz.utils import in_dec_comps, in_ra_comps
 
 
 __all__ = ['MOSImporter']
@@ -501,6 +504,82 @@ class MOSImporter(BaseImporterToDataCollection):
                     {**m, 'text': f"{filename}: {m['text']}"}
                     for m in importer.loader_message_items]
 
+    @staticmethod
+    def _get_meta_coord(meta, preferred_key, matches_coord):
+        """
+        Return the value of ``preferred_key`` in ``meta`` as a float, falling back on
+        the first key accepted by ``matches_coord`` whose value can be interpreted as
+        a float. Returns None if no suitable value is found.
+        """
+        candidates = [preferred_key] + [key for key in meta
+                                        if key != preferred_key and matches_coord(str(key).lower())]
+        for key in candidates:
+            try:
+                return float(meta[key])
+            except (KeyError, TypeError, ValueError):
+                continue
+        return None
+
+    def _build_catalog_from_input(self, imported_labels):
+        """
+        Build a source catalog from the metadata of the newly imported entries.
+
+        One row per unique source ID. Source ID from the 'SOURCEID' key word, RA
+        and DEC from 'SRCRA' and 'SRCDEC' with fallbacks to other RA/DEC keywords
+        from existing methods in utils.py. Positions are assumed to be in degrees.
+
+        Returns
+        -------
+        `~astropy.table.QTable` or None
+            None if no entry provides both a source ID and a sky position.
+        """
+        labels = {label for viewer_labels in imported_labels.values()
+                  for label in viewer_labels}
+
+        # keyed by source ID so that each source appears only once, in import order
+        positions = {}
+        for data in self._app.data_collection:
+            if data.label not in labels:
+                continue
+
+            source_id = data.meta.get('SOURCEID')
+            if source_id is None or source_id in positions:
+                continue
+
+            ra = self._get_meta_coord(data.meta, 'SRCRA', in_ra_comps)
+            dec = self._get_meta_coord(data.meta, 'SRCDEC', in_dec_comps)
+            if ra is None or dec is None:
+                continue
+
+            positions[source_id] = (ra, dec)
+
+        if not positions:
+            return None
+
+        ras, decs = zip(*positions.values())
+        return QTable({'ID': list(positions.keys()),
+                       'RA': ras * u.deg,
+                       'DEC': decs * u.deg})
+
+    def _load_catalog_from_input(self, imported_labels, data_label_prefix):
+        """
+        Build and load a source catalog from the imported entries.
+        """
+        try:
+            catalog = self._build_catalog_from_input(imported_labels)
+            if catalog is None:
+                return
+
+            self._app._jdaviz_helper.load(catalog,
+                                          format='Source Catalog',
+                                          data_label=f"{data_label_prefix}_catalog",
+                                          col_ra='RA',
+                                          col_dec='DEC',
+                                          col_id='ID')
+        except Exception as e:  # nosec
+            self._loader_message(f"Failed to build source catalog from imported data: {e}",
+                                 color='warning', traceback=e)
+
     @with_spinner('import_spinner')
     def __call__(self):
         if self.data_label_invalid_msg:
@@ -558,6 +637,11 @@ class MOSImporter(BaseImporterToDataCollection):
                                   failures, imported_labels)
 
             self._show_single_layer_per_viewer(preexisting_labels, imported_labels)
+
+            if 'catalog' not in self.product_types:
+                # if the input directory didn't contain a source catalog, build one
+                # from the imported data
+                self._load_catalog_from_input(imported_labels, data_label_prefix)
         finally:
             snackbar_queue.suppress_popups = suppress_popups
 
