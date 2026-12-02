@@ -174,7 +174,7 @@ def roman_level_1_ramp():
 
 
 @pytest.fixture
-def roman_level_3_mosaic():
+def roman_level_3_datamodel():
     from roman_datamodels.datamodels import MosaicModel
 
     rng = np.random.default_rng(seed=42)
@@ -183,6 +183,12 @@ def roman_level_3_mosaic():
     data_model = MosaicModel.create_fake_data(shape=shape)
     data_model.data = rng.uniform(size=shape)
     return data_model
+
+
+@pytest.fixture
+def roman_level_3_asdf():
+    data_model = roman_level_3_datamodel()
+    return AsdfFile(data_model)
 
 
 def _make_jwst_ramp(shape=(1, 10, 25, 25)):
