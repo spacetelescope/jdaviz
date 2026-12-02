@@ -35,7 +35,8 @@ from jdaviz.core.template_mixin import (PluginTemplateMixin,
                                         ViewerSelect,
                                         with_spinner,
                                         _is_image_viewer,
-                                        ValidatorMixin)
+                                        ValidatorMixin,
+                                        DatasetSelectMixin)
 from jdaviz.core.registries import (loader_resolver_registry,
                                     loader_parser_registry,
                                     loader_importer_registry)
@@ -1021,7 +1022,7 @@ class BaseResolver(PluginTemplateMixin, CustomToolbarToggleMixin, FootprintDispl
             self.open_callback()
 
 
-class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin):
+class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSelectMixin):
     viewer_items = List([]).tag(sync=True)
     viewer_selected = Unicode().tag(sync=True)
 

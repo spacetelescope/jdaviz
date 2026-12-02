@@ -59,15 +59,6 @@
             persistent-hint>
           </v-text-field>
         </j-flex-row>
-
-        <plugin-select
-          :items="coordframe_choices.map(i => i.label)"
-          v-model:selected="coordframe_selected"
-          label="Coordinate Frame"
-          api_hint="ldr.coordframe ="
-          :api_hints_enabled="api_hints_enabled"
-          hint="Astronomical Coordinate Frame of the provided Coordinates."
-        ></plugin-select>
       </div>
 
       <!-- Viewer mode -->
@@ -98,16 +89,60 @@
               Automatically adjust coordinates as viewer pans and zooms
             </div>
           </div>
+      </div>
 
+      <!-- Metadata mode -->
+      <div v-if="search_input_selected === 'Metadata'">
         <plugin-select
-          :items="coordframe_choices.map(i => i.label)"
-          v-model:selected="coordframe_selected"
-          label="Coordinate Frame"
-          api_hint="ldr.coordframe ="
+          :items="data_items"
+          v-model:selected="data_selected"
+          :show_if_single_entry="false"
+          label="Data"
+          api_hint="ldr.dataset ="
           :api_hints_enabled="api_hints_enabled"
-          hint="Astronomical Coordinate Frame of the provided Coordinates."
-          :disabled="true"
-        ></plugin-select>
+          hint="Select a dataset to retrieve target coordinates from metadata."
+        />
+        <plugin-dataset-select
+          :items="dataset_items"
+          v-model:selected="dataset_selected"
+          :show_if_single_entry="['mosviz', 'cubeviz'].indexOf(config) !== -1"
+          label="Data"
+          api_hint='ldr.dataset ='
+          :api_hints_enabled="api_hints_enabled"
+          hint="Select the data from which to retrieve target coordinates."
+        />
+        <j-flex-row>
+          <v-col>
+            <plugin-select
+              :items="potential_ra_keys.map(i => i.label)"
+              v-model:selected="ra_key_selected"
+              :show_if_single_entry="false"
+              label="RA key"
+              hint="Select metadata key to use for RA"
+              api_hint='ldr.ra_key ='
+              :api_hints_enabled="api_hints_enabled"
+            ></plugin-select>
+          </v-col>
+          <v-col>
+            <plugin-select
+              :items="potential_dec_keys.map(i => i.label)"
+              v-model:selected="dec_key_selected"
+              :show_if_single_entry="false"
+              label="Dec key"
+              hint="Select metadata key to use for Dec"
+              api_hint='ldr.dec_key ='
+              :api_hints_enabled="api_hints_enabled"
+            ></plugin-select>
+          </v-col>
+        </j-flex-row>
+        <j-flex-row class="justify-left" style="margin-top: -24px">
+          <v-col cols="6">
+            <span class="text-medium-emphasis" style="font-size: 0.875rem;">{{ source.split(' ')[0] }}</span>
+          </v-col>
+          <v-col cols="6">
+            <span class="text-medium-emphasis" style="font-size: 0.875rem;">{{ source.split(' ')[1] }}</span>
+          </v-col>
+        </j-flex-row>
       </div>
 
       <!-- Catalog mode -->
@@ -176,14 +211,16 @@
             Large catalogs may take significant time.
           </v-alert>
         </j-flex-row>
+      </div>
 
+      <div>
         <plugin-select
           :items="coordframe_choices.map(i => i.label)"
           v-model:selected="coordframe_selected"
           label="Coordinate Frame"
           api_hint="ldr.coordframe ="
           :api_hints_enabled="api_hints_enabled"
-          hint="Astronomical Coordinate Frame of the catalog coordinates."
+          hint="Astronomical Coordinate Frame of the provided Coordinates."
         ></plugin-select>
       </div>
 
