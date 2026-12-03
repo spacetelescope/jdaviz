@@ -614,7 +614,8 @@ def test_search_no_viewer_overlap(deconfigged_helper, image_2d_wcs):
                             format='Image', data_label='img')
     catalogs_plugin = deconfigged_helper.plugins["Catalog Search"]._obj
     viewer = catalogs_plugin.viewer.selected_obj
-    viewer.state.x_min, viewer.state.x_max = 100, 200
+    # only the lower limits are clipped to the data, so pan past the origin
+    viewer.state.x_min, viewer.state.x_max = -200, -100
 
     assert catalogs_plugin.search() is None
     assert not catalogs_plugin.results_available
