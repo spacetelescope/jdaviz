@@ -1392,11 +1392,6 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
         self.ra_key_selected = self.potential_ra_keys[0]['value']
         self.dec_key_selected = self.potential_dec_keys[0]['value']
 
-        ra = self.metadata_ra[self.ra_key_selected]
-        dec = self.metadata_dec[self.dec_key_selected]
-
-        self.source = f"{ra:.8f} {dec:.8f}"
-
     @observe("ra_key_selected", "dec_key_selected", type="change")
     def metadata_ra_or_dec_changed(self, _=None):
         if (self.ra_key_selected in (None, '') or self.dec_key_selected in (None, '') or
