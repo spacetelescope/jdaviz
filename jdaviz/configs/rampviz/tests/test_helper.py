@@ -4,7 +4,7 @@ from jdaviz.configs.imviz.plugins.parsers import HAS_ROMAN_DATAMODELS
 
 @pytest.mark.skipif(not HAS_ROMAN_DATAMODELS, reason="roman_datamodels is not installed")
 def test_load_data_roman(deconfigged_helper, roman_level_1_ramp):
-    deconfigged_helper.load(roman_level_1_ramp)
+    deconfigged_helper.load(roman_level_1_ramp, format='Ramp')
 
     # on ramp cube load (1), the parser loads a diff cube (2) and
     # the ramp extraction plugin produces a default extraction (3):

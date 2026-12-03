@@ -27,7 +27,7 @@ def _slice(helper, ramp_cube):
     sl.vue_play_start_stop()
     assert not sl.is_playing
 
-    helper.load(ramp_cube, data_label='test')
+    helper.load(ramp_cube, data_label='test', format="Ramp")
     app.add_data_to_viewer("group-viewer", "test")
     app.add_data_to_viewer("diff-viewer", "test")
     app.add_data_to_viewer("integration-viewer", "test (median)")
@@ -118,7 +118,7 @@ def test_init_slice_jwst(rampviz_helper, jwst_level_1b_ramp):
 
 
 def _init_slice(helper, ramp):
-    helper.load(ramp, data_label='test')
+    helper.load(ramp, data_label='test', format='Ramp')
 
     fv = helper._app.get_viewer('group-viewer')
     sl = helper.plugins['Ramp Slice']
