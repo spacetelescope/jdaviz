@@ -8,6 +8,7 @@ import warnings
 
 import numpy as np
 import pytest
+from asdf import AsdfFile
 from astropy import units as u
 from astropy.io import fits
 from astropy.nddata import CCDData, StdDevUncertainty
