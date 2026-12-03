@@ -629,7 +629,7 @@ def _validate_asdf_image_ext(item):
     traverse_tree = asdf_file.tree
     nested_keys = ['roman', 'meta', 'wcs']
     for key in nested_keys:
-        traverse_tree = traverse_schema.get(key, {})
+        traverse_tree = traverse_tree.get(key, {})
 
     if traverse_tree == {}:
         return False
