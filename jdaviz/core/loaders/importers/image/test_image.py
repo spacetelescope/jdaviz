@@ -102,7 +102,7 @@ def test_roman_level_3_units(deconfigged_helper, roman_level_3_datamodel):
     deconfigged_helper.load(roman_level_3_datamodel, format='Image')
     data = deconfigged_helper._app.data_collection[0]
     component = data.get_component('DATA')
-    assert component.units.units == 'MJy / sr'
+    assert component.units == 'MJy / sr'
 
 
 @pytest.mark.skipif(not HAS_ROMAN_DATAMODELS, reason="roman_datamodels is not installed")
