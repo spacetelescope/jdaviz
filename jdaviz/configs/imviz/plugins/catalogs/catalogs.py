@@ -239,7 +239,7 @@ class Catalogs(PluginTemplateMixin, ViewerSelectMixin,
         skycoord_center = viewer.state.reference_data.coords.pixel_to_world(x_center, y_center)
 
         # radius for querying the region is based on the distance between the center point
-        # and the farthest visible corner of the data
+        # and the farthest corner of the viewer's field of view
         zoom_radius = get_viewer_fov_radius(viewer.state, skycoord_center)
         if zoom_radius is None:
             self.hub.broadcast(SnackbarMessage(

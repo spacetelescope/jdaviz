@@ -76,9 +76,9 @@
               hide-details
               density="compact"
             ></v-switch>
-            <span style="font-size: 1rem; font-weight: 500; padding-left: 8px;">Follow Viewer Center</span>
+            <span style="font-size: 1rem; font-weight: 500; padding-left: 8px">Follow Viewer Center</span>
             <div></div>
-            <span v-if="viewer_centered && viewer_center_value" class="text-medium-emphasis" style="font-size: 0.875rem; padding-left: 8px">{{ viewer_center_value }}</span>
+            <span v-if="viewer_centered && viewer_center_value" class="text-medium-emphasis" style="font-size: 0.875rem; margin-top: -6px; padding-left: 8px">{{ viewer_center_value }}</span>
             <span v-else-if="source" class="text-medium-emphasis" style="font-size: 0.875rem; margin-top: -6px; padding-left: 8px">{{ source }}</span>
           </div>
           <div class="text-medium-emphasis" style="font-size: 0.75rem; margin-top: 2px">

@@ -1434,11 +1434,11 @@ def _get_celestial_wcs(wcs):
 def get_viewer_fov_radius(state, skycoord_center, wcs=None):
     """
     Return the radius of a cone centered on ``skycoord_center`` that covers the
-    visible part of the reference data in an image viewer.
+    field of view of an image viewer.
 
-    The viewer limits are clipped to the extent of the reference data and the
-    radius is the largest separation between ``skycoord_center`` and the clipped
-    corners. ``x_min``/``x_max``/``y_min``/``y_max`` are always in pixel units of
+    The lower viewer limits are clipped at 0 (the origin of the reference data) and
+    the radius is the largest separation between ``skycoord_center`` and the
+    resulting viewer corners. ``x_min``/``x_max``/``y_min``/``y_max`` are always in pixel units of
     the reference data, so this works for pixel and WCS alignment and for 2D and
     3D reference data.
 
