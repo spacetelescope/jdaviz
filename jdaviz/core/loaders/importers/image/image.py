@@ -153,7 +153,8 @@ class ImageImporter(BaseImporterToDataCollection):
                                 'ver': None,
                                 'name_ver': key,
                                 'index': index,
-                                'obj': input.tree['roman'],  # note: obj contains all extensions here
+                                # note: obj contains all extensions here:
+                                'obj': input.tree['roman'],
                                 'data_hash': input.tree['roman']['meta']['filename'] + f"[{key}]"}
                                for index, key in enumerate(input['roman'].keys())]
                 print('in roman asdf')
