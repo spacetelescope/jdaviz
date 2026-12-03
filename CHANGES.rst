@@ -4,7 +4,7 @@
 New Features
 ------------
 
-- Allow pulling coordinates from metadata for astroquery search. [#4571]
+- Allow pulling coordinates from metadata for astroquery and VO search. [#4571]
 
 Mosviz
 ^^^^^^

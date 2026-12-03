@@ -1398,7 +1398,7 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
         self.source = f"{ra:.8f} {dec:.8f}"
 
     @observe("ra_key_selected", "dec_key_selected", type="change")
-    def vue_metadata_ra_or_dec_changed(self, _=None):
+    def metadata_ra_or_dec_changed(self, _=None):
         if (self.ra_key_selected in (None, '') or self.dec_key_selected in (None, '') or
                 self.ra_key_selected not in self.metadata_ra or
                 self.dec_key_selected not in self.metadata_dec):
