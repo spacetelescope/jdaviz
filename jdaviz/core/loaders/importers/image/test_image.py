@@ -77,6 +77,7 @@ def test_distinct_nddata_inputs_get_unique_default_labels(deconfigged_helper):
     assert labels == ['Image[DATA]', 'Image (1)[DATA]']
 
 
+@pytest.mark.skipif(not HAS_ROMAN_DATAMODELS, reason="roman_datamodels is not installed")
 def test_roman_level_3_asdf(deconfigged_helper, roman_level_3_asdf):
     """
     Check that importer works on Roman ASDF files without roman_datamodels
@@ -93,12 +94,13 @@ def test_roman_level_3_asdf(deconfigged_helper, roman_level_3_asdf):
     assert importer._check_is_valid() == ''
 
 
-def test_roman_level_3_units(deconfigged_helper, roman_level_3_asdf):
+@pytest.mark.skipif(not HAS_ROMAN_DATAMODELS, reason="roman_datamodels is not installed")
+def test_roman_level_3_units(deconfigged_helper, roman_level_3_datamodel):
     """
     Check that importer works on Roman ASDF files without roman_datamodels
     """
-    deconfigged_helper.load(roman_level_3_asdf, format='Image')
-    data = deconfigged_helper.app.data_collection[0]
+    deconfigged_helper.load(roman_level_3_datamodel, format='Image')
+    data = deconfigged_helper._app.data_collection[0]
     component = data.get_component('DATA')
     assert component.units.units == 'MJy / sr'
 
