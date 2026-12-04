@@ -1079,6 +1079,8 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
     _current_query_source_label = None
     # last viewer limits handled by _on_viewer_limits_changed, used to skip repeat callbacks
     _last_viewer_limits = None
+    # (coords, celestial WCS) of the last coords handled by _get_viewer_celestial_wcs
+    _celestial_wcs_cache = None
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -1414,7 +1416,7 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
         """
         Return the celestial WCS of ``coords``, cached per ``coords`` object.
         """
-        cached = getattr(self, '_celestial_wcs_cache', None)
+        cached = self._celestial_wcs_cache
         if cached is not None and cached[0] is coords:
             return cached[1]
 
