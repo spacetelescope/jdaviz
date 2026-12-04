@@ -3,6 +3,7 @@
 
 Bug Fixes
 ---------
+- Fix checkmark behaviour in bits filter menu in Data Quality plugin UI. [#4584]
 
 - Improves layout of "about" menu. [#4564, #4572, #4578]
 
