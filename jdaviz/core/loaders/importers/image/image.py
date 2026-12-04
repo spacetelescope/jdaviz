@@ -157,10 +157,7 @@ class ImageImporter(BaseImporterToDataCollection):
                                 'obj': input.tree['roman'],
                                 'data_hash': input.tree['roman']['meta']['filename'] + f"[{key}]"}
                                for index, key in enumerate(input['roman'].keys())]
-                print('in roman asdf')
-                print([item['label'] for item in ext_options])
             elif input_is_roman_imagemodel:
-                print('in roman imagemodel')
 
                 filters = [_validate_roman_imagemodel_ext]
                 ext_options = [{'label': key,
@@ -752,10 +749,13 @@ def _roman_asdf_2d_to_glue_data(file_obj, ext=None, try_gwcs_to_fits_sip=False):
     comp_label = ext.upper()
     data = Data(coords=coords)
 
-    if HAS_ROMAN_DATAMODELS and isinstance(file_obj, (rdd.DataModel, rdd.ImageModel)):
+    if HAS_ROMAN_DATAMODELS and isinstance(file_obj, rdd.DataModel):
         ext_values = file_obj[ext]
+        product_type = file_obj.meta['product_type']
+
     else:
         ext_values = file_obj['roman'][ext]
+        product_type = file_obj['roman']['meta']['product_type']
 
     nested_keys = ['roman', ext, 'unit']
     traverse_schema = file_obj.schema_info('unit')
@@ -764,6 +764,13 @@ def _roman_asdf_2d_to_glue_data(file_obj, ext=None, try_gwcs_to_fits_sip=False):
         traverse_schema = traverse_schema.get(key, {})
 
     extension_unit = getattr(traverse_schema, 'info', '')
+
+    if isinstance(extension_unit, list):
+        # ImageModels have two valid units, DN/s and MJy/sr,
+        # which corresopnd to L2 and L3 respectively.
+        select_unit_index = 0 if product_type == 'l2' else 1
+        extension_unit = extension_unit[select_unit_index]
+
     units = u.Unit(extension_unit)
 
     component = Component(np.asarray(ext_values), units=units)
