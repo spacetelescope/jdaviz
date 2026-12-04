@@ -161,8 +161,6 @@ class TestMOSImporter(_MOSDirTests):
         }
         assert [item['count'] for item in importer.product_items] == [2, 2, 2, 1]
         assert importer.product_types == ['spectrum1d', 'spectrum2d', 'image', 'catalog']
-        # the directory provides its own catalog, so none is built from the input
-        assert importer.catalog_from_input is False
 
         # each product type defaults to creating its own (compatible) viewer
         assert importer.viewer.create_new.selected == '1D Spectrum'
@@ -355,7 +353,6 @@ class TestMOSCatalogFromInput(_MOSDirTests):
 
     def test_catalog_built_from_metadata(self):
         importer = self._load()
-        assert importer.catalog_from_input is True
 
         dc = self.helper._app.data_collection
         catalog = dc['mos_no_cat_catalog'].get_object(QTable)

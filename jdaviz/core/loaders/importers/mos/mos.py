@@ -127,10 +127,6 @@ class MOSImporter(BaseImporterToDataCollection):
     product_types = List([]).tag(sync=True)
     product_items = List([]).tag(sync=True)
 
-    # if the input directory doesn't contain a source catalog, one is
-    # built from the metadata of the imported data
-    catalog_from_input = Bool(False).tag(sync=True)
-
     # automatic extraction of 2D spectra is opt-in
     auto_extract_2d = Bool(False).tag(sync=True)
 
@@ -187,7 +183,6 @@ class MOSImporter(BaseImporterToDataCollection):
                                'product_type': product_type,
                                'count': counts[product_type]}
                               for product_type in self.product_types]
-        self.catalog_from_input = 'catalog' not in self.product_types
 
         # every file gets its own data-label, built from a common prefix
         self.data_label_is_prefix = True
@@ -361,12 +356,11 @@ class MOSImporter(BaseImporterToDataCollection):
     @property
     def _expected_product_types(self):
         """
-        Product types in the input directory, plus the source catalog if one is
-        to be built from the imported data.
+        Product types in the input directory, plus the source catalog which, if not
+        in the input directory, is built from the imported data.
         """
-        if self.catalog_from_input:
-            return self.product_types + ['catalog']
-        return list(self.product_types)
+        return [product_type for product_type in _MOS_PRODUCTS
+                if product_type in self.product_types or product_type == 'catalog']
 
     @property
     def _viewer_select_by_product_type(self):
@@ -660,7 +654,7 @@ class MOSImporter(BaseImporterToDataCollection):
 
             self._show_single_layer_per_viewer(preexisting_labels, imported_labels)
 
-            if self.catalog_from_input:
+            if 'catalog' not in self.product_types:
                 self._load_catalog_from_input(imported_labels, data_label_prefix)
         finally:
             snackbar_queue.suppress_popups = suppress_popups
