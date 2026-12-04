@@ -10,13 +10,13 @@ from jdaviz.core.loaders.importers.mos.mos import MOSImporter
 from jdaviz.utils import in_dec_comps, in_ra_comps
 
 
-def _write_x1d(path, flux_offset=0, **header):
+def _write_x1d(path, **header):
     """
     Write a tabular 1D spectrum to ``path`` with ``header`` added to the table
     extension (where JWST stores e.g. ``SOURCEID``, ``SRCRA`` and ``SRCDEC``).
     """
     table = QTable({'wavelength': np.arange(1, 11) * u.um,
-                    'flux': (np.arange(1, 11) + flux_offset) * u.Jy})
+                    'flux': np.arange(1, 11) * u.Jy})
     hdu = fits.table_to_hdu(table)
     hdu.header.update(header)
     fits.HDUList([fits.PrimaryHDU(), hdu]).writeto(path)
@@ -227,12 +227,7 @@ class TestMOSImporter(_MOSDirTests):
                          'other_x1d.fits'):  # no match, left intact
             fits.PrimaryHDU(np.arange(10.)).writeto(dir_path / filename)
 
-        resolver = self.helper.loaders['object']._obj
-        importer = MOSImporter(app=self.helper._app,
-                               resolver=resolver,
-                               parser=None,
-                               input=dir_path)
-
+        importer = self._loader_for_mos_dir(dir_path).importer._obj
         assert importer.data_label_value == 'jw01234'
         assert set(importer.data_label_suffices) == {
             '_s001_x1d', '_o001_x1d', '_s002_x1d', '_jw012345_x1d', '_other_x1d'}
@@ -341,26 +336,15 @@ class TestMOSCatalogFromInput(_MOSDirTests):
         path.mkdir()
 
         # source 101 has two spectra and should only appear once in the catalog
-        _write_x1d(path / 'jw00000_x1d.fits', 0, SOURCEID=101, SRCRA=10.0, SRCDEC=-5.0)
-        _write_x1d(path / 'jw00001_x1d.fits', 1, SOURCEID=101, SRCRA=10.0, SRCDEC=-5.0)
+        _write_x1d(path / 'jw00000_x1d.fits', SOURCEID=101, SRCRA=10.0, SRCDEC=-5.0)
+        _write_x1d(path / 'jw00001_x1d.fits', SOURCEID=101, SRCRA=10.0, SRCDEC=-5.0)
         # without SRCRA/SRCDEC, fall back on other RA/Dec-like keywords, skipping
-        # any whose value isn't numeric
-        _write_x1d(path / 'jw00002_x1d.fits', 2, SOURCEID=102, RADESYS='ICRS',
+        # any without numeric values
+        _write_x1d(path / 'jw00002_x1d.fits', SOURCEID=102, RADESYS='ICRS',
                    RA_OBJ=20.0, DEC_OBJ=5.0)
         # sources without a position or ID can't be placed in the catalog
-        _write_x1d(path / 'jw00003_x1d.fits', 3, SOURCEID=103)
-        _write_x1d(path / 'jw00004_x1d.fits', 4, SRCRA=30.0, SRCDEC=15.0)
-        return path
-
-    @pytest.fixture(scope='class')
-    @classmethod
-    def no_source_ids_dir(cls, tmp_path_factory):
-        """
-        A minimal MOS directory whose single spectrum has a position but no source ID.
-        """
-        path = tmp_path_factory.mktemp('mos_no_source_ids_root') / 'no_source_ids'
-        path.mkdir()
-        _write_x1d(path / 'jw00000_x1d.fits', SRCRA=10.0, SRCDEC=-5.0)
+        _write_x1d(path / 'jw00003_x1d.fits', SOURCEID=103)
+        _write_x1d(path / 'jw00004_x1d.fits', SRCRA=30.0, SRCDEC=15.0)
         return path
 
     def _load(self, path=None):
@@ -384,16 +368,14 @@ class TestMOSCatalogFromInput(_MOSDirTests):
                        for item in importer.loader_message_items)
 
         # only the imported entries contribute to the catalog
-        imported_labels = {'1D Spectrum': ['mos_no_cat_jw00002_x1d', 'mos_no_cat_jw00003_x1d']}
-        catalog = importer._build_catalog_from_input(imported_labels)
+        catalog = importer._build_catalog_from_input(
+            {'1D Spectrum': ['mos_no_cat_jw00002_x1d', 'mos_no_cat_jw00003_x1d']})
         assert list(catalog['ID']) == [102]
-        assert catalog['RA'].unit == u.deg
-        assert catalog['DEC'].unit == u.deg
+        assert catalog['RA'].unit == catalog['DEC'].unit == u.deg
 
         # no entry with both an ID and a position
-        imported_labels = {'1D Spectrum': ['mos_no_cat_jw00003_x1d', 'mos_no_cat_jw00004_x1d']}
-        assert importer._build_catalog_from_input(imported_labels) is None
-        assert importer._build_catalog_from_input({}) is None
+        for labels in (['mos_no_cat_jw00003_x1d', 'mos_no_cat_jw00004_x1d'], []):
+            assert importer._build_catalog_from_input({'1D Spectrum': labels}) is None
 
     @pytest.mark.parametrize('catalog_viewer', ['Source Catalog Table', 'My Catalog', None])
     def test_catalog_viewer_selection_respected(self, catalog_viewer):
@@ -419,12 +401,16 @@ class TestMOSCatalogFromInput(_MOSDirTests):
                 'mos_no_cat_catalog']
 
     @pytest.mark.parametrize('build_fails', [False, True])
-    def test_no_catalog_loaded(self, monkeypatch, no_source_ids_dir, build_fails):
+    def test_no_catalog_loaded(self, monkeypatch, tmp_path, build_fails):
         """
         If no catalog can be built (no source IDs) or building it fails, the spectra
         are still imported, the summary is still reported, and no (empty) catalog
         viewer is created.
         """
+        no_source_ids_dir = tmp_path / 'no_source_ids'
+        no_source_ids_dir.mkdir()
+        _write_x1d(no_source_ids_dir / 'jw00000_x1d.fits', SRCRA=10.0, SRCDEC=-5.0)
+
         if build_fails:
             def _raise(*args, **kwargs):
                 raise RuntimeError('boom')
