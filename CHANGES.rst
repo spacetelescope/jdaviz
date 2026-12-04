@@ -6,6 +6,10 @@ New Features
 
 - Allow pulling coordinates from metadata for astroquery and VO search. [#4571]
 
+- Allow user to toggle whether to use the viewer FOV as the radius for a query in the astroquery and VO loaders. [#4576]
+
+- The default search radius for the astroquery and VO loaders is now 1 arcmin instead of 1 degree. [#4576]
+
 Mosviz
 ^^^^^^
 
