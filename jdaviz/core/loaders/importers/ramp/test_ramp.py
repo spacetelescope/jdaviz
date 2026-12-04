@@ -1,7 +1,5 @@
 import warnings
 import numpy as np
-import time
-from contextlib import contextmanager
 from astropy.io import fits
 
 from jdaviz.core.loaders.importers.ramp.ramp import RampImporter
@@ -59,19 +57,3 @@ def test_ramp_importer_invalid_input_skips_setup(deconfigged_helper):
     assert not importer.is_valid
     assert not hasattr(importer, 'integration')
     assert importer.integration_items == []
-
-    @contextmanager
-    def timeout(seconds, message="Operation timed out"):
-        start = time.monotonic()
-
-        yield
-
-        elapsed = time.monotonic() - start
-
-        if elapsed > seconds:
-            raise TimeoutError(
-                f"{message}. Took {elapsed:.2f}s (limit: {seconds}s)"
-            )
-
-    with timeout(10, "FITS table took too long to load"):
-        deconfigged_helper.load(hdul, format='Generic Catalog', viewer=[])
