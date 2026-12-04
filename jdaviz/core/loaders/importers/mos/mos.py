@@ -601,8 +601,6 @@ class MOSImporter(BaseImporterToDataCollection):
 
         # create any requested new viewers up-front so that all files of a given
         # product type end up in the same viewer
-        # NOTE: the viewer for a catalog built from the imported data is resolved
-        #  in ``_load_catalog_from_input``
         viewers_by_product_type = {
             product_type: self._resolve_viewers(viewer_select)
             for product_type, viewer_select in self._viewer_select_by_product_type.items()

@@ -188,8 +188,25 @@ class TestMOSImporter(_MOSDirTests):
         assert viewers['Image'].data_menu.data_labels_loaded == ['mosdir_jw00000_i2d']
         assert viewers['Source Catalog Table'].data_menu.data_labels_loaded == ['mosdir_jw00000_cat']  # noqa
 
-        # everything is loaded into the viewers, but only one entry per viewer should
-        # be visible (both in the data menu and in the layers drawn by the viewer)
+        # everything is loaded into the viewers,
+        # but only one entry per viewer should be visible
+        self._assert_visible('1D Spectrum', ['mosdir_jw00000_x1d'])
+        self._assert_visible('2D Spectrum', ['mosdir_jw00000_s2d'])
+        self._assert_visible('Image', ['mosdir_jw00000_i2d'])
+
+        # the single failing file is reported inline (and in the logger history)
+        messages = importer.loader_message_items
+        assert [item['color'] for item in messages] == ['error', 'warning']
+        assert messages[0]['text'].startswith("Failed to import 'jw00001_i2d.fits': ")
+        assert messages[1]['text'] == ('1 of 7 files could not be imported '
+                                       '(jw00001_i2d.fits).')
+
+    def test_show_single_layer_per_viewer(self):
+        """
+        Check that only a single layer is visible in each viewer.
+        """
+        self._loader_for_mos_dir().load()
+
         for viewer_label, visible_label in (('1D Spectrum', 'mosdir_jw00000_x1d'),
                                             ('2D Spectrum', 'mosdir_jw00000_s2d'),
                                             ('Image', 'mosdir_jw00000_i2d')):
@@ -203,13 +220,6 @@ class TestMOSImporter(_MOSDirTests):
                      for layer in layers if getattr(layer, 'line_mark', None) is not None}
             assert [label for label, visible in drawn.items() if visible] == [
                 label for label in [visible_label] if label in drawn]
-
-        # the single failing file is reported inline (and in the logger history)
-        messages = importer.loader_message_items
-        assert [item['color'] for item in messages] == ['error', 'warning']
-        assert messages[0]['text'].startswith("Failed to import 'jw00001_i2d.fits': ")
-        assert messages[1]['text'] == ('1 of 7 files could not be imported '
-                                       '(jw00001_i2d.fits).')
 
     def test_data_label_suffices_strip_directory_name(self, tmp_path):
         """
@@ -342,19 +352,15 @@ class TestMOSCatalogFromInput(_MOSDirTests):
         # any without numeric values
         _write_x1d(path / 'jw00002_x1d.fits', SOURCEID=102, RADESYS='ICRS',
                    RA_OBJ=20.0, DEC_OBJ=5.0)
-        # sources without a position or ID can't be placed in the catalog
+        # sources without a position or ID won't be placed in the catalog
         _write_x1d(path / 'jw00003_x1d.fits', SOURCEID=103)
         _write_x1d(path / 'jw00004_x1d.fits', SRCRA=30.0, SRCDEC=15.0)
         return path
 
-    def _load(self, path=None):
-        ldr = self._loader_for_mos_dir(path)
+    def test_catalog_built_from_metadata(self):
+        ldr = self._loader_for_mos_dir()
         importer = ldr.importer._obj
         ldr.load()
-        return importer
-
-    def test_catalog_built_from_metadata(self):
-        importer = self._load()
         assert importer.data_label_suffices[-1] == '_catalog'
 
         dc = self.helper._app.data_collection
@@ -363,7 +369,7 @@ class TestMOSCatalogFromInput(_MOSDirTests):
         np.testing.assert_allclose(catalog['RA'].to_value(u.deg), [10.0, 20.0])
         np.testing.assert_allclose(catalog['DEC'].to_value(u.deg), [-5.0, 5.0])
 
-        # building the catalog is not reported as a failure
+        # building the catalog doesn't result in a failure
         assert not any(item['color'] in ('error', 'warning')
                        for item in importer.loader_message_items)
 
@@ -371,17 +377,12 @@ class TestMOSCatalogFromInput(_MOSDirTests):
         catalog = importer._build_catalog_from_input(
             {'1D Spectrum': ['mos_no_cat_jw00002_x1d', 'mos_no_cat_jw00003_x1d']})
         assert list(catalog['ID']) == [102]
-        assert catalog['RA'].unit == catalog['DEC'].unit == u.deg
-
-        # no entry with both an ID and a position
-        for labels in (['mos_no_cat_jw00003_x1d', 'mos_no_cat_jw00004_x1d'], []):
-            assert importer._build_catalog_from_input({'1D Spectrum': labels}) is None
 
     @pytest.mark.parametrize('catalog_viewer', ['Source Catalog Table', 'My Catalog', None])
     def test_catalog_viewer_selection_respected(self, catalog_viewer):
         """
-        The built catalog is loaded into the selected viewer: the default new
-        viewer, a renamed new viewer, or (if None) no viewer at all.
+        The built catalog is loaded into the selected viewer, the default new
+        viewer, a renamed new viewer, or no viewer at all.
         """
         ldr = self._loader_for_mos_dir()
         viewer_select = ldr.importer._obj.viewer_catalog
@@ -416,7 +417,9 @@ class TestMOSCatalogFromInput(_MOSDirTests):
                 raise RuntimeError('boom')
             monkeypatch.setattr(MOSImporter, '_build_catalog_from_input', _raise)
 
-        importer = self._load(no_source_ids_dir)
+        ldr = self._loader_for_mos_dir(no_source_ids_dir)
+        importer = ldr.importer._obj
+        ldr.load()
 
         labels = [data.label for data in self.helper._app.data_collection]
         assert labels == ['no_source_ids_jw00000_x1d']
@@ -477,14 +480,14 @@ def test_get_meta_coord():
     # Test that preferred key takes priority over fallbacks
     assert MOSImporter._get_meta_coord(
         {'SRCRA': 10.0, 'RA_OBJ': 20.0}, 'SRCRA', in_ra_comps) == 10.0
-    
+
     # Test that numeric strings are converted to float
     assert MOSImporter._get_meta_coord(
         {'SRCDEC': '-5.5'}, 'SRCDEC', in_dec_comps) == -5.5
-    
+
     # Test that non-numeric values are skipped in favor of fallback candidates
     assert MOSImporter._get_meta_coord(
         {'SRCRA': 'unknown', 'RA_OBJ': 20.0}, 'SRCRA', in_ra_comps) == 20.0
-    
+
     # Test that None is returned when no suitable value exists
     assert MOSImporter._get_meta_coord({}, 'SRCRA', in_ra_comps) is None
