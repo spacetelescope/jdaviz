@@ -1,3 +1,5 @@
+:nosearch:
+
 .. |mosviz_logo| image:: ../../logos/mos.svg
     :height: 42px
 
