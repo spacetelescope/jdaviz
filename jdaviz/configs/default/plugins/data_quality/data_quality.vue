@@ -104,10 +104,10 @@
         hint="Any flags containing these decomposed bits will be visualized."
         persistent-hint
       >
-        <template v-slot:item="{ active, item, props }">
-          <v-list-item v-bind="props" #default="{active}">
+        <template v-slot:item="{ item, props }">
+          <v-list-item v-bind="props" v-slot="{ isSelected }">
             <v-list-item-action>
-            <v-checkbox :model-value="active"></v-checkbox>
+              <v-checkbox :model-value="isSelected"></v-checkbox>
             </v-list-item-action>
             <div class="v-list-item-content">
               <v-list-item-title v-if="flag_map_definitions_selected[flagItemKey(item)].name.length > 0">
