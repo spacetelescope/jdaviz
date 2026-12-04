@@ -473,16 +473,17 @@ class TestIterInputFiles:
         assert paths == sorted(paths)
 
 
-@pytest.mark.parametrize(('meta', 'preferred_key', 'matches_coord', 'expected'), [
-    ({'SRCRA': 10.0, 'RA_OBJ': 20.0}, 'SRCRA', in_ra_comps, 10.0),
-    # numeric strings are converted
-    ({'SRCDEC': '-5.5'}, 'SRCDEC', in_dec_comps, -5.5),
-    # non-numeric values are skipped in favor of the next candidate
-    ({'SRCRA': 'unknown', 'RADESYS': 'ICRS', 'RA_OBJ': 20.0}, 'SRCRA', in_ra_comps, 20.0),
-    # excluded words don't count as a match, even for uppercase (FITS) keys
-    ({'RADIUS': 1.0}, 'SRCRA', in_ra_comps, None),
-    ({'OBJECT': 'target'}, 'SRCDEC', in_dec_comps, None),
-    ({}, 'SRCRA', in_ra_comps, None),
-])
-def test_get_meta_coord(meta, preferred_key, matches_coord, expected):
-    assert MOSImporter._get_meta_coord(meta, preferred_key, matches_coord) == expected
+def test_get_meta_coord():
+    test_cases = [
+        ({'SRCRA': 10.0, 'RA_OBJ': 20.0}, 'SRCRA', in_ra_comps, 10.0),
+        # numeric strings are converted
+        ({'SRCDEC': '-5.5'}, 'SRCDEC', in_dec_comps, -5.5),
+        # non-numeric values are skipped in favor of the next candidate
+        ({'SRCRA': 'unknown', 'RADESYS': 'ICRS', 'RA_OBJ': 20.0}, 'SRCRA', in_ra_comps, 20.0),
+        # excluded words don't count as a match, even for uppercase (FITS) keys
+        ({'RADIUS': 1.0}, 'SRCRA', in_ra_comps, None),
+        ({'OBJECT': 'target'}, 'SRCDEC', in_dec_comps, None),
+        ({}, 'SRCRA', in_ra_comps, None),
+    ]
+    for meta, preferred_key, matches_coord, expected in test_cases:
+        assert MOSImporter._get_meta_coord(meta, preferred_key, matches_coord) == expected
