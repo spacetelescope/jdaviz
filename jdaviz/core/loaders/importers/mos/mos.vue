@@ -117,7 +117,7 @@
       api_hint="ldr.importer.viewer_catalog ="
       :api_hints_enabled="api_hints_enabled"
       :show_if_single_entry="true"
-      hint="Select the viewer to use for the source catalog (imported, or otherwise built from the imported data)."
+      hint="Select the viewer to use for the source catalog."
     ></plugin-viewer-create-new>
 
     <j-loader-banner-messages :items="loader_message_items"></j-loader-banner-messages>
