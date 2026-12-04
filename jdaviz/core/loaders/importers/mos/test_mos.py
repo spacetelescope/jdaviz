@@ -228,7 +228,9 @@ class TestMOSImporter(_MOSDirTests):
         importer = self._loader_for_mos_dir(dir_path).importer._obj
         assert importer.data_label_value == 'jw01234'
         assert set(importer.data_label_suffices) == {
-            '_s001_x1d', '_o001_x1d', '_s002_x1d', '_jw012345_x1d', '_other_x1d'}
+            '_s001_x1d', '_o001_x1d', '_s002_x1d', '_jw012345_x1d', '_other_x1d',
+            # no catalog in the directory, so one is expected to be built from the input
+            '_catalog'}
 
     def test_reimport_into_existing_viewers(self):
         """
@@ -353,6 +355,7 @@ class TestMOSCatalogFromInput(_MOSDirTests):
 
     def test_catalog_built_from_metadata(self):
         importer = self._load()
+        assert importer.data_label_suffices[-1] == '_catalog'
 
         dc = self.helper._app.data_collection
         catalog = dc['mos_no_cat_catalog'].get_object(QTable)

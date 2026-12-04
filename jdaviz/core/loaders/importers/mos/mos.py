@@ -57,6 +57,9 @@ _MAX_DEPTH = 3
 # separators allowed between the directory name and the remainder of a filename
 _LABEL_SEPARATORS = '_-.'
 
+# data label suffix for the source catalog built from the imported data
+_CATALOG_FROM_INPUT_SUFFIX = '_catalog'
+
 
 def _iter_input_files(dir_path):
     """
@@ -187,6 +190,9 @@ class MOSImporter(BaseImporterToDataCollection):
         # every file gets its own data-label, built from a common prefix
         self.data_label_is_prefix = True
         self.data_label_suffices = [f"_{f['suffix']}" for f in self.mos_files]
+        if 'catalog' not in self.product_types:
+            # a source catalog is built from the imported data (if possible)
+            self.data_label_suffices = self.data_label_suffices + [_CATALOG_FROM_INPUT_SUFFIX]
         self.data_label.default = self.default_data_label_prefix
 
     def _init_product_viewer(self, product_type):
@@ -584,7 +590,8 @@ class MOSImporter(BaseImporterToDataCollection):
             viewers = self._resolve_viewers(self.viewer_catalog)
             self._app._jdaviz_helper.load(catalog,
                                           format='Source Catalog',
-                                          data_label=f"{data_label_prefix}_catalog",
+                                          data_label=f"{data_label_prefix}"
+                                                     f"{_CATALOG_FROM_INPUT_SUFFIX}",
                                           viewer=viewers,
                                           col_ra='RA',
                                           col_dec='DEC',
