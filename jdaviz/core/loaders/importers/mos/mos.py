@@ -127,6 +127,10 @@ class MOSImporter(BaseImporterToDataCollection):
     product_types = List([]).tag(sync=True)
     product_items = List([]).tag(sync=True)
 
+    # if the input directory doesn't contain a source catalog, one is
+    # built from the metadata of the imported data
+    catalog_from_input = Bool(False).tag(sync=True)
+
     # automatic extraction of 2D spectra is opt-in
     auto_extract_2d = Bool(False).tag(sync=True)
 
@@ -183,6 +187,7 @@ class MOSImporter(BaseImporterToDataCollection):
                                'product_type': product_type,
                                'count': counts[product_type]}
                               for product_type in self.product_types]
+        self.catalog_from_input = 'catalog' not in self.product_types
 
         # every file gets its own data-label, built from a common prefix
         self.data_label_is_prefix = True
@@ -354,19 +359,29 @@ class MOSImporter(BaseImporterToDataCollection):
                 if product_type in _MOS_PRODUCTS]
 
     @property
+    def _expected_product_types(self):
+        """
+        Product types in the input directory, plus the source catalog if one is
+        to be built from the imported data.
+        """
+        if self.catalog_from_input:
+            return self.product_types + ['catalog']
+        return list(self.product_types)
+
+    @property
     def _viewer_select_by_product_type(self):
         """
-        Viewer selection/creation component for each product type in the input directory.
+        Viewer selection/creation component for each expected product type.
         """
         return {product_type: getattr(self, _MOS_PRODUCTS[product_type]['viewer_traitlet_prefix'])
-                for product_type in self.product_types}
+                for product_type in self._expected_product_types}
 
     @property
     def targets(self):
         return [{'type': 'viewer',
                  'icon': 'mdi-window-maximize',
                  'label': _MOS_PRODUCTS[product_type]['viewer_label']}
-                for product_type in self.product_types]
+                for product_type in self._expected_product_types]
 
     @property
     def default_data_label_prefix(self):
@@ -563,16 +578,20 @@ class MOSImporter(BaseImporterToDataCollection):
 
     def _load_catalog_from_input(self, imported_labels, data_label_prefix):
         """
-        Build and load a source catalog from the imported entries.
+        Build and load a source catalog from the imported entries into the
+        viewer(s) selected in ``viewer_catalog``.
         """
         try:
             catalog = self._build_catalog_from_input(imported_labels)
             if catalog is None:
                 return
 
+            # only create a new viewer (if requested) once there is a catalog to show
+            viewers = self._resolve_viewers(self.viewer_catalog)
             self._app._jdaviz_helper.load(catalog,
                                           format='Source Catalog',
                                           data_label=f"{data_label_prefix}_catalog",
+                                          viewer=viewers,
                                           col_ra='RA',
                                           col_dec='DEC',
                                           col_id='ID')
@@ -587,9 +606,12 @@ class MOSImporter(BaseImporterToDataCollection):
 
         # create any requested new viewers up-front so that all files of a given
         # product type end up in the same viewer
+        # NOTE: the viewer for a catalog built from the imported data is resolved
+        #  in ``_load_catalog_from_input``
         viewers_by_product_type = {
             product_type: self._resolve_viewers(viewer_select)
             for product_type, viewer_select in self._viewer_select_by_product_type.items()
+            if product_type in self.product_types
         }
 
         self._clear_loader_messages()
@@ -638,9 +660,7 @@ class MOSImporter(BaseImporterToDataCollection):
 
             self._show_single_layer_per_viewer(preexisting_labels, imported_labels)
 
-            if 'catalog' not in self.product_types:
-                # if the input directory didn't contain a source catalog, build one
-                # from the imported data
+            if self.catalog_from_input:
                 self._load_catalog_from_input(imported_labels, data_label_prefix)
         finally:
             snackbar_queue.suppress_popups = suppress_popups

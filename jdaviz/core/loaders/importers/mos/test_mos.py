@@ -161,6 +161,8 @@ class TestMOSImporter(_MOSDirTests):
         }
         assert [item['count'] for item in importer.product_items] == [2, 2, 2, 1]
         assert importer.product_types == ['spectrum1d', 'spectrum2d', 'image', 'catalog']
+        # the directory provides its own catalog, so none is built from the input
+        assert importer.catalog_from_input is False
 
         # each product type defaults to creating its own (compatible) viewer
         assert importer.viewer.create_new.selected == '1D Spectrum'
@@ -335,7 +337,7 @@ class TestMOSCatalogFromInput(_MOSDirTests):
     @pytest.fixture(scope='class')
     @classmethod
     def mos_dir(cls, tmp_path_factory):
-        path = tmp_path_factory.mktemp('mos_catalog_root') / 'mosnocat'
+        path = tmp_path_factory.mktemp('mos_catalog_root') / 'mos_no_cat'
         path.mkdir()
 
         # source 101 has two spectra and should only appear once in the catalog
@@ -356,7 +358,7 @@ class TestMOSCatalogFromInput(_MOSDirTests):
         """
         A minimal MOS directory whose single spectrum has a position but no source ID.
         """
-        path = tmp_path_factory.mktemp('mos_no_source_ids_root') / 'nosourceids'
+        path = tmp_path_factory.mktemp('mos_no_source_ids_root') / 'no_source_ids'
         path.mkdir()
         _write_x1d(path / 'jw00000_x1d.fits', SRCRA=10.0, SRCDEC=-5.0)
         return path
@@ -369,11 +371,10 @@ class TestMOSCatalogFromInput(_MOSDirTests):
 
     def test_catalog_built_from_metadata(self):
         importer = self._load()
+        assert importer.catalog_from_input is True
 
         dc = self.helper._app.data_collection
-        assert 'mosnocat_catalog' in [data.label for data in dc]
-
-        catalog = dc['mosnocat_catalog'].get_object(QTable)
+        catalog = dc['mos_no_cat_catalog'].get_object(QTable)
         assert list(catalog['ID']) == [101, 102]
         np.testing.assert_allclose(catalog['RA'].to_value(u.deg), [10.0, 20.0])
         np.testing.assert_allclose(catalog['DEC'].to_value(u.deg), [-5.0, 5.0])
@@ -383,36 +384,60 @@ class TestMOSCatalogFromInput(_MOSDirTests):
                        for item in importer.loader_message_items)
 
         # only the imported entries contribute to the catalog
-        imported_labels = {'1D Spectrum': ['mosnocat_jw00002_x1d', 'mosnocat_jw00003_x1d']}
+        imported_labels = {'1D Spectrum': ['mos_no_cat_jw00002_x1d', 'mos_no_cat_jw00003_x1d']}
         catalog = importer._build_catalog_from_input(imported_labels)
         assert list(catalog['ID']) == [102]
         assert catalog['RA'].unit == u.deg
         assert catalog['DEC'].unit == u.deg
 
         # no entry with both an ID and a position
-        imported_labels = {'1D Spectrum': ['mosnocat_jw00003_x1d', 'mosnocat_jw00004_x1d']}
+        imported_labels = {'1D Spectrum': ['mos_no_cat_jw00003_x1d', 'mos_no_cat_jw00004_x1d']}
         assert importer._build_catalog_from_input(imported_labels) is None
         assert importer._build_catalog_from_input({}) is None
 
-    def test_no_catalog_without_source_ids(self, no_source_ids_dir):
-        self._load(no_source_ids_dir)
+    @pytest.mark.parametrize('catalog_viewer', ['Source Catalog Table', 'My Catalog', None])
+    def test_catalog_viewer_selection_respected(self, catalog_viewer):
+        """
+        The built catalog is loaded into the selected viewer: the default new
+        viewer, a renamed new viewer, or (if None) no viewer at all.
+        """
+        ldr = self._loader_for_mos_dir()
+        viewer_select = ldr.importer._obj.viewer_catalog
+        assert viewer_select.create_new.selected == 'Source Catalog Table'
+        if catalog_viewer is None:
+            viewer_select.create_new.selected = ''
+            viewer_select.selected = []
+        else:
+            viewer_select.new_label.value = catalog_viewer
+        ldr.load()
 
-        labels = [data.label for data in self.helper._app.data_collection]
-        assert labels == ['nosourceids_jw00000_x1d']
+        assert 'mos_no_cat_catalog' in [data.label for data in self.helper._app.data_collection]
+        expected_viewers = {'1D Spectrum'} | ({catalog_viewer} - {None})
+        assert set(self.helper.viewers.keys()) == expected_viewers
+        if catalog_viewer is not None:
+            assert self.helper.viewers[catalog_viewer].data_menu.data_labels_loaded == [
+                'mos_no_cat_catalog']
 
-    def test_catalog_failure_is_reported(self, monkeypatch, no_source_ids_dir):
-        def _raise(*args, **kwargs):
-            raise RuntimeError('boom')
+    @pytest.mark.parametrize('build_fails', [False, True])
+    def test_no_catalog_loaded(self, monkeypatch, no_source_ids_dir, build_fails):
+        """
+        If no catalog can be built (no source IDs) or building it fails, the spectra
+        are still imported, the summary is still reported, and no (empty) catalog
+        viewer is created.
+        """
+        if build_fails:
+            def _raise(*args, **kwargs):
+                raise RuntimeError('boom')
+            monkeypatch.setattr(MOSImporter, '_build_catalog_from_input', _raise)
 
-        monkeypatch.setattr(MOSImporter, '_build_catalog_from_input', _raise)
         importer = self._load(no_source_ids_dir)
 
-        # the spectra are still imported and the summary still reported
         labels = [data.label for data in self.helper._app.data_collection]
-        assert labels == ['nosourceids_jw00000_x1d']
+        assert labels == ['no_source_ids_jw00000_x1d']
+        assert list(self.helper.viewers.keys()) == ['1D Spectrum']
 
         texts = [item['text'] for item in importer.loader_message_items]
-        assert 'Failed to build source catalog from imported data: boom' in texts
+        assert ('Failed to build source catalog from imported data: boom' in texts) == build_fails
         assert '1 files imported.' in texts
 
 

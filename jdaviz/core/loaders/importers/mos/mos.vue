@@ -103,7 +103,7 @@
     ></plugin-viewer-create-new>
 
     <plugin-viewer-create-new
-      v-if="product_types.includes('catalog')"
+      v-if="product_types.includes('catalog') || catalog_from_input"
       :items="viewer_catalog_items"
       v-model:selected="viewer_catalog_selected"
       :create_new_items="viewer_catalog_create_new_items"
@@ -118,7 +118,7 @@
       api_hint="ldr.importer.viewer_catalog ="
       :api_hints_enabled="api_hints_enabled"
       :show_if_single_entry="true"
-      hint="Select the viewer to use for the imported catalogs."
+      :hint="catalog_from_input ? 'Select the viewer to use for the source catalog built from the imported data (if possible).' : 'Select the viewer to use for the imported catalogs.'"
     ></plugin-viewer-create-new>
 
     <j-loader-banner-messages :items="loader_message_items"></j-loader-banner-messages>
