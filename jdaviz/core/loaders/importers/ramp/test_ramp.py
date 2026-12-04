@@ -1,5 +1,7 @@
 import warnings
 import numpy as np
+import time
+from contextlib import contextmanager
 from astropy.io import fits
 
 from jdaviz.core.loaders.importers.ramp.ramp import RampImporter
@@ -57,10 +59,6 @@ def test_ramp_importer_invalid_input_skips_setup(deconfigged_helper):
     assert not importer.is_valid
     assert not hasattr(importer, 'integration')
     assert importer.integration_items == []
-
-    import time
-    from contextlib import contextmanager
-
 
     @contextmanager
     def timeout(seconds, message="Operation timed out"):
