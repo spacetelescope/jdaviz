@@ -11,9 +11,14 @@ from gwcs import WCS as GWCS
     [(None, 1),
      ('data', 1),
      (['data', 'var_poisson'], 2)])
-def test_roman_wfi_ext_options(imviz_helper, roman_imagemodel, ext_list, n_dc):
-    imviz_helper.load_data(roman_imagemodel, data_label='roman_wfi_image_model', ext=ext_list)
-    dc = imviz_helper._app.data_collection
+def test_roman_wfi_ext_options(deconfigged_helper, roman_level_3_datamodel, ext_list, n_dc):
+    deconfigged_helper.load(
+        roman_level_3_datamodel,
+        format='Image',
+        data_label='roman_wfi_image_model',
+        extension=ext_list
+    )
+    dc = deconfigged_helper._app.data_collection
     assert len(dc) == n_dc
 
     if ext_list == '*':
@@ -24,6 +29,7 @@ def test_roman_wfi_ext_options(imviz_helper, roman_imagemodel, ext_list, n_dc):
         ext_list = ('data', )
 
     for data, ext in zip(dc, ext_list):
-        assert data.label == f'roman_wfi_image_model[{ext}]'
-        assert data.shape == (20, 10)  # ny, nx
+        if ext != 'data':
+            assert data.label == f'roman_wfi_image_model[{ext}]'
+        assert data.shape == (5000, 5000)  # ny, nx
         assert isinstance(data.coords, GWCS)

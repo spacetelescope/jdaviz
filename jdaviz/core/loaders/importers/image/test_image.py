@@ -78,7 +78,10 @@ def test_distinct_nddata_inputs_get_unique_default_labels(deconfigged_helper):
 
 
 @pytest.mark.skipif(not HAS_ROMAN_DATAMODELS, reason="roman_datamodels is not installed")
-def test_roman_level_3(deconfigged_helper, roman_level_3_mosaic):
+def test_roman_level_3_asdf(deconfigged_helper, roman_level_3_asdf):
+    """
+    Check that importer works on Roman ASDF files without roman_datamodels
+    """
     resolver = deconfigged_helper.loaders['object']._obj
 
     def _create_importer(input_data=None):
@@ -87,5 +90,33 @@ def test_roman_level_3(deconfigged_helper, roman_level_3_mosaic):
                              input=input_data)
 
     # check that the importer works on Roman L3s
-    importer = _create_importer(input_data=roman_level_3_mosaic)
+    importer = _create_importer(input_data=roman_level_3_asdf)
+    assert importer._check_is_valid() == ''
+
+
+@pytest.mark.skipif(not HAS_ROMAN_DATAMODELS, reason="roman_datamodels is not installed")
+def test_roman_level_3_units(deconfigged_helper, roman_level_3_datamodel):
+    """
+    Check that importer works on Roman ASDF files without roman_datamodels
+    """
+    deconfigged_helper.load(roman_level_3_datamodel, format='Image')
+    data = deconfigged_helper._app.data_collection[0]
+    component = data.get_component('DATA')
+    assert component.units == 'MJy / sr'
+
+
+@pytest.mark.skipif(not HAS_ROMAN_DATAMODELS, reason="roman_datamodels is not installed")
+def test_roman_level_3_datamodel(deconfigged_helper, roman_level_3_datamodel):
+    """
+    Check that importer works on Roman ASDF files without roman_datamodels
+    """
+    resolver = deconfigged_helper.loaders['object']._obj
+
+    def _create_importer(input_data=None):
+        return ImageImporter(app=deconfigged_helper._app,
+                             resolver=resolver, parser=None,
+                             input=input_data)
+
+    # check that the importer works on Roman L3s
+    importer = _create_importer(input_data=roman_level_3_datamodel)
     assert importer._check_is_valid() == ''

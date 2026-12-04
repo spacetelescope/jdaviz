@@ -8,6 +8,7 @@ import warnings
 
 import numpy as np
 import pytest
+import asdf
 from astropy import units as u
 from astropy.io import fits
 from astropy.nddata import CCDData, StdDevUncertainty
@@ -173,8 +174,7 @@ def roman_level_1_ramp():
     return data_model
 
 
-@pytest.fixture
-def roman_level_3_mosaic():
+def _create_roman_level_3():
     from roman_datamodels.datamodels import MosaicModel
 
     rng = np.random.default_rng(seed=42)
@@ -183,6 +183,26 @@ def roman_level_3_mosaic():
     data_model = MosaicModel.create_fake_data(shape=shape)
     data_model.data = rng.uniform(size=shape)
     return data_model
+
+
+@pytest.fixture
+def roman_level_3_datamodel():
+    return _create_roman_level_3()
+
+
+@pytest.fixture
+def roman_level_3_asdf():
+    """
+    This isn't a perfectly general way to convert a roman datamodel
+    to a standard AsdfFile, but it works for testing importers.
+    """
+    data_model = _create_roman_level_3()
+    tree = {'roman': {k: v for k, v in data_model.items() if not k.startswith('meta')}}
+    tree['roman']['meta'] = dict(
+        filename=data_model.meta['filename'],
+        wcs=data_model.meta['wcs']
+    )
+    return asdf.AsdfFile(tree)
 
 
 def _make_jwst_ramp(shape=(1, 10, 25, 25)):

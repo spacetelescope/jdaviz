@@ -121,9 +121,12 @@ class ImageImporter(BaseImporterToDataCollection):
             input = fits.HDUList([input])
 
         input_is_roman_imagemodel = (
-            HAS_ROMAN_DATAMODELS and isinstance(input, (rdd.ImageModel, rdd.MosaicModel))
+            HAS_ROMAN_DATAMODELS and isinstance(input, rdd.DataModel)
         )
-        input_is_roman_asdf = isinstance(input, asdf.AsdfFile) and 'roman' in input
+        input_is_roman_asdf = (
+            isinstance(input, asdf.AsdfFile) and
+            'roman' in input.tree
+        )
 
         input_is_3d_array = isinstance(input, np.ndarray) and input.ndim == 3
         self.input_has_extensions = any((
@@ -150,19 +153,24 @@ class ImageImporter(BaseImporterToDataCollection):
                                 'ver': None,
                                 'name_ver': key,
                                 'index': index,
-                                'data_hash': create_data_hash(value),
-                                'obj': value}
-                               for index, (key, value) in enumerate(input['roman'].items())]
+                                # note: obj contains all extensions here:
+                                'obj': input.tree['roman'],
+                                'data_hash': input.tree['roman']['meta']['filename'] + f"[{key}]"}
+                               for index, key in enumerate(input['roman'].keys())]
+                print('in roman asdf')
+                print([item['label'] for item in ext_options])
             elif input_is_roman_imagemodel:
+                print('in roman imagemodel')
+
                 filters = [_validate_roman_imagemodel_ext]
                 ext_options = [{'label': key,
                                 'name': key,
                                 'ver': None,
                                 'name_ver': key,
                                 'index': index,
-                                'data_hash': create_data_hash(value),
-                                'obj': value}
-                               for index, (key, value) in enumerate(input.items())]
+                                'obj': input,  # note: obj contains all extensions here
+                                'data_hash': input.meta.filename + f"[{key}]"}
+                               for index, key in enumerate(input.keys())]
             elif input_is_3d_array:
                 # Handle 3D numpy arrays as multiple 2D slices
                 n_slices = min(input.shape[0], MAX_N_SLICE)
@@ -190,7 +198,14 @@ class ImageImporter(BaseImporterToDataCollection):
                                                           filters=filters)
 
             # changing selected extension will call _set_default_data_label
-            self.extension.selected = [self.extension.choices[0]]
+            if input_is_roman_asdf or input_is_roman_imagemodel:
+                # default extension for Roman images should be 'data'
+                self.extension.selected = (
+                    ['data'] if 'data' in self.extension.choices
+                    else [self.extension.choices[0]]
+                )
+            else:
+                self.extension.selected = [self.extension.choices[0]]
             self.data_hashes = self.extension.data_hashes
             self.hash_map_to_label = dict(zip(self.extension.data_hashes, self.extension.labels))
         else:
@@ -392,7 +407,7 @@ class ImageImporter(BaseImporterToDataCollection):
             data = [_roman_asdf_2d_to_glue_data(input, ext=ext)
                     for ext in self.extension.selected_name]
         # roman data models
-        elif HAS_ROMAN_DATAMODELS and isinstance(input, (rdd.DataModel, rdd.ImageModel)):
+        elif HAS_ROMAN_DATAMODELS and isinstance(input, rdd.DataModel):
             data = [_roman_asdf_2d_to_glue_data(input, ext=ext)
                     for ext in self.extension.selected_name]
         # JWST ASDF-in-FITS
@@ -619,13 +634,31 @@ def _validate_fits_image2d(item):
 
 
 def _validate_asdf_image_ext(item):
-    value = item.get('obj')
-    return getattr(value, 'ndim', None) == 2
+    asdf_roman = item.get('obj')
+
+    # if ASDF has WCS, check for two world dimensions
+    traverse_tree = asdf_roman
+    nested_keys = ['meta', 'wcs']
+    for key in nested_keys:
+        traverse_tree = traverse_tree.get(key, {})
+
+    if traverse_tree == {}:
+        return False
+
+    return traverse_tree.world_n_dim == 2
 
 
 def _validate_roman_imagemodel_ext(item):
-    value = item.get('obj')
-    return getattr(value, 'ndim', None) == 2
+    datamodel = item.get('obj')
+    extension = item.get('name')
+
+    # if datamodel has WCS, check for two dimensions
+    # in the data extension:
+    nested_keys = ['properties', extension, 'ndim']
+    traverse_schema = datamodel.get_schema()
+    for key in nested_keys:
+        traverse_schema = traverse_schema.get(key, {})
+    return traverse_schema == 2
 
 
 def _hdu2data(hdu, hdulist, include_wcs=True):
@@ -723,11 +756,19 @@ def _roman_asdf_2d_to_glue_data(file_obj, ext=None, try_gwcs_to_fits_sip=False):
         ext_values = file_obj[ext]
     else:
         ext_values = file_obj['roman'][ext]
-    bunit = getattr(ext_values, 'unit', '')
-    component = Component(np.asarray(ext_values), units=bunit)
+
+    nested_keys = ['roman', ext, 'unit']
+    traverse_schema = file_obj.schema_info('unit')
+
+    for key in nested_keys:
+        traverse_schema = traverse_schema.get(key, {})
+
+    extension_unit = getattr(traverse_schema, 'info', '')
+    units = u.Unit(extension_unit)
+
+    component = Component(np.asarray(ext_values), units=units)
     data.add_component(component=component, label=comp_label)
     data.meta.update(standardize_metadata(dict(meta)))
-
     return data
 
 
