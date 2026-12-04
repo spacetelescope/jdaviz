@@ -579,6 +579,8 @@ class TestGetViewerFovRadius:
         # limits are not clipped to data bounds
         ((-50, 60, -50, 60), 55 * np.sqrt(2)),
         ((2, 4, 2, 4), np.sqrt(2)),
+        # viewer entirely at negative pixels (e.g., another image aligned by WCS)
+        ((-60, -40, -60, -40), 10 * np.sqrt(2)),
     ])
     def test_radius(self, image_hdu_wcs, limits, expected_arcsec):
         self._load_data(image_hdu_wcs, 'Image')
@@ -591,7 +593,7 @@ class TestGetViewerFovRadius:
         wcs = _get_celestial_wcs(self.state.reference_data.coords)
         center = wcs.pixel_to_world(self.state.zoom_center_x, self.state.zoom_center_y)
 
-        # 4 x 2 spatial pixels of 0.36 arcsec: limits clipped to (0, 3.5) and (0, 1.5),
+        # 4 x 2 spatial pixels of 0.36 arcsec: limits (-0.5, 3.5) and (-0.5, 1.5),
         # centered on (1.5, 0.5)
         radius = get_viewer_fov_radius(self.state, center, wcs=wcs)
         assert_allclose(radius.to_value(u.arcsec), np.hypot(2, 1) * 0.36, rtol=1e-4)

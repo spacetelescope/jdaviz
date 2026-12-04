@@ -608,14 +608,14 @@ def test_select_catalog_table_rows(deconfigged_helper, image_2d_wcs):
     assert len(plugin_table.selected_rows) == 0
 
 
-def test_search_no_viewer_overlap(deconfigged_helper, image_2d_wcs):
-    """The search is skipped, with a warning, when the viewer doesn't overlap the data."""
+def test_search_no_fov_radius(deconfigged_helper, image_2d_wcs):
+    """The search is skipped, with a warning, when the FOV radius can't be determined."""
     deconfigged_helper.load(NDData(np.ones((10, 10)), wcs=image_2d_wcs),
                             format='Image', data_label='img')
     catalogs_plugin = deconfigged_helper.plugins["Catalog Search"]._obj
     viewer = catalogs_plugin.viewer.selected_obj
-    # only the lower limits are clipped to the data, so pan past the origin
-    viewer.state.x_min, viewer.state.x_max = -200, -100
+    # empty viewer limits have no FOV
+    viewer.state.x_min, viewer.state.x_max = 5, 5
 
     assert catalogs_plugin.search() is None
     assert not catalogs_plugin.results_available

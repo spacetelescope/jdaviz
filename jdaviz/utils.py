@@ -1436,9 +1436,10 @@ def get_viewer_fov_radius(state, skycoord_center, wcs=None):
     Return the radius of a cone centered on ``skycoord_center`` that covers the
     field of view of an image viewer.
 
-    The lower viewer limits are clipped at 0 (the origin of the reference data) and
-    the radius is the largest separation between ``skycoord_center`` and the
-    resulting viewer corners. ``x_min``/``x_max``/``y_min``/``y_max`` are always in pixel units of
+    The radius is the largest separation between ``skycoord_center`` and the
+    viewer corners. The viewer limits are not clipped to the reference data, so
+    data outside the reference data (e.g., other images when aligned by WCS) is
+    covered. ``x_min``/``x_max``/``y_min``/``y_max`` are always in pixel units of
     the reference data, so this works for pixel and WCS alignment and for 2D and
     3D reference data.
 
@@ -1457,7 +1458,7 @@ def get_viewer_fov_radius(state, skycoord_center, wcs=None):
     -------
     radius : `~astropy.units.Quantity` or `None`
         Radius in degrees, or `None` if it can't be computed (e.g., no WCS,
-        viewer limits undefined, or viewer doesn't overlap the reference data).
+        viewer limits undefined or empty, or WCS can't be evaluated at any corner).
     """
     ref_data = state.reference_data
     if ref_data is None:
@@ -1471,8 +1472,8 @@ def get_viewer_fov_radius(state, skycoord_center, wcs=None):
             or None in (state.x_min, state.x_max, state.y_min, state.y_max)):
         return None
 
-    x_min, x_max = max(0, state.x_min), state.x_max
-    y_min, y_max = max(0, state.y_min), state.y_max
+    x_min, x_max = state.x_min, state.x_max
+    y_min, y_max = state.y_min, state.y_max
     if x_min >= x_max or y_min >= y_max:
         return None
 

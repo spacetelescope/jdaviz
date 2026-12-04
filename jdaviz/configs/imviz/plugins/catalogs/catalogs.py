@@ -243,7 +243,7 @@ class Catalogs(PluginTemplateMixin, ViewerSelectMixin,
         zoom_radius = get_viewer_fov_radius(viewer.state, skycoord_center)
         if zoom_radius is None:
             self.hub.broadcast(SnackbarMessage(
-                "Couldn't determine search radius: viewer doesn't overlap the data "
+                "Couldn't determine search radius: viewer limits are undefined "
                 "or WCS couldn't be evaluated.", color='warning', sender=self))
             self.results_available = False
             self.number_of_results = 0
