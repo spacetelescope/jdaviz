@@ -1431,34 +1431,26 @@ def _get_celestial_wcs(wcs):
     return data_wcs
 
 
-def get_viewer_fov_radius(state, skycoord_center, wcs=None):
+def get_viewer_fov_radius(state, skycoord_center=None, wcs=None):
     """
-    Return the radius of a cone centered on ``skycoord_center`` that covers the
-    field of view of an image viewer.
-
-    The radius is the largest separation between ``skycoord_center`` and the
-    viewer corners. The viewer limits are not clipped to the reference data, so
-    data outside the reference data (e.g., other images when aligned by WCS) is
-    covered. ``x_min``/``x_max``/``y_min``/``y_max`` are always in pixel units of
-    the reference data, so this works for pixel and WCS alignment and for 2D and
-    3D reference data.
+    Return the radius of a cone that covers the field of view of an image viewer,
+    i.e., the largest separation between ``skycoord_center`` and the viewer corners.
+    Viewer limits are not clipped to the reference data.
 
     Parameters
     ----------
     state : `~glue.viewers.image.state.ImageViewerState`
         State of the cube/image viewer.
-    skycoord_center : `~astropy.coordinates.SkyCoord`
-        Sky coordinate of the cone center.
+    skycoord_center : `~astropy.coordinates.SkyCoord` or `None`, optional
+        Cone center. Defaults to the viewer center.
     wcs : WCS or `None`, optional
-        WCS used to convert the clipped pixel corners to sky coordinates.
-        Must accept two pixel arrays (i.e., a celestial WCS for 3D data).
-        Defaults to ``state.reference_data.coords``.
+        Celestial WCS for the reference data. Defaults to
+        ``state.reference_data.coords``.
 
     Returns
     -------
     radius : `~astropy.units.Quantity` or `None`
-        Radius in degrees, or `None` if it can't be computed (e.g., no WCS,
-        viewer limits undefined or empty, or WCS can't be evaluated at any corner).
+        Radius in degrees, or `None` if it can't be computed.
     """
     ref_data = state.reference_data
     if ref_data is None:
@@ -1477,6 +1469,8 @@ def get_viewer_fov_radius(state, skycoord_center, wcs=None):
     if x_min >= x_max or y_min >= y_max:
         return None
 
+    if skycoord_center is None:
+        skycoord_center = wcs.pixel_to_world((x_min + x_max) / 2, (y_min + y_max) / 2)
     corners = wcs.pixel_to_world([x_min, x_min, x_max, x_max],
                                  [y_min, y_max, y_max, y_min])
     radius = np.nanmax(skycoord_center.separation(corners).deg)
