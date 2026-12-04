@@ -1,8 +1,10 @@
-5.2.0 (unreleased)
+5.2 (unreleased)
 ================
 
 New Features
 ------------
+
+- Allow pulling coordinates from metadata for astroquery and VO search. [#4571]
 
 Mosviz
 ^^^^^^
@@ -27,6 +29,13 @@ Other Changes and Additions
 
 Bug Fixes
 ---------
+
+- Improves layout of "about" menu. [#4564, #4572, #4578]
+
+- Fix a divide by zero error when there is only one flag in the DQ extension. [#4565]
+
+- Skip installing ``PySide6`` on Python 3.15+, where it breaks lazy imports, and
+  improve the error message for ``jdaviz --browser qt`` when Qt is unavailable. [#4574]
 
 - Fix the xatt/yatt choices for creating a scatter viewer to be the common columns across
   all selected datasets. [#4562]

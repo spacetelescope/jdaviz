@@ -4,9 +4,7 @@ from astropy import units as u
 from traitlets import Unicode, List
 
 from jdaviz.core.registries import loader_resolver_registry
-from jdaviz.core.template_mixin import (
-    SelectPluginComponent,
-)
+from jdaviz.core.template_mixin import SelectPluginComponent
 from jdaviz.core.loaders.resolvers import BaseConeSearchResolver
 from jdaviz.core.user_api import LoaderUserApi
 
@@ -74,7 +72,8 @@ class AstroqueryResolver(BaseConeSearchResolver):
                 "telescope",
                 "max_results",
                 "query_archive",
-                "limit_to_science_products"
+                "limit_to_science_products",
+                "dataset", "ra_key", "dec_key"
             ],
         )
 
