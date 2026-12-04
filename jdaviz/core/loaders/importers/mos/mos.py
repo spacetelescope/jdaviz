@@ -360,28 +360,22 @@ class MOSImporter(BaseImporterToDataCollection):
                 if product_type in _MOS_PRODUCTS]
 
     @property
-    def _expected_product_types(self):
-        """
-        Product types in the input directory, plus the source catalog which, if not
-        in the input directory, is built from the imported data.
-        """
-        return [product_type for product_type in _MOS_PRODUCTS
-                if product_type in self.product_types or product_type == 'catalog']
-
-    @property
     def _viewer_select_by_product_type(self):
         """
-        Viewer selection/creation component for each expected product type.
+        Viewer selection/creation component for each product type in the input
+        directory, plus the source catalog which, if not in the input directory,
+        is built from the imported data.
         """
-        return {product_type: getattr(self, _MOS_PRODUCTS[product_type]['viewer_traitlet_prefix'])
-                for product_type in self._expected_product_types}
+        return {product_type: getattr(self, product['viewer_traitlet_prefix'])
+                for product_type, product in _MOS_PRODUCTS.items()
+                if product_type in self.product_types or product_type == 'catalog'}
 
     @property
     def targets(self):
         return [{'type': 'viewer',
                  'icon': 'mdi-window-maximize',
                  'label': _MOS_PRODUCTS[product_type]['viewer_label']}
-                for product_type in self._expected_product_types]
+                for product_type in self._viewer_select_by_product_type]
 
     @property
     def default_data_label_prefix(self):
