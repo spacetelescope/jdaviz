@@ -6,6 +6,8 @@ New Features
 
 - Allow pulling coordinates from metadata for astroquery and VO search. [#4571]
 
+- Generate simple Source ID, RA/Dec catalog from MOS data when none is provided. [#4583]
+
 Mosviz
 ^^^^^^
 
