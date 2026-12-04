@@ -521,7 +521,8 @@ class MOSImporter(BaseImporterToDataCollection):
         a float. Returns None if no suitable value is found.
         """
         candidates = [preferred_key] + [key for key in meta
-                                        if key != preferred_key and matches_coord(str(key).lower())]
+                                        if key != preferred_key and
+                                        matches_coord(str(key).lower())]
         for key in candidates:
             try:
                 return float(meta[key])
@@ -534,8 +535,8 @@ class MOSImporter(BaseImporterToDataCollection):
         Build a source catalog from the metadata of the newly imported entries.
 
         One row per unique source ID. Source ID from the 'SOURCEID' key word, RA
-        and DEC from 'SRCRA' and 'SRCDEC' with fallbacks to other RA/DEC keywords
-        from existing methods in utils.py. Positions are assumed to be in degrees.
+        and DEC from 'SRCRA' and 'SRCDEC' with fallbacks to other RA/DEC keywords.
+        Positions are assumed to be in degrees.
 
         Returns
         -------
@@ -562,7 +563,7 @@ class MOSImporter(BaseImporterToDataCollection):
 
             positions[source_id] = (ra, dec)
 
-        if not positions:
+        if len(positions) == 0:
             return None
 
         ras, decs = zip(*positions.values())
@@ -580,16 +581,14 @@ class MOSImporter(BaseImporterToDataCollection):
             if catalog is None:
                 return
 
-            # only create a new viewer (if requested) once there is a catalog to show
+            # only create a new viewer (if requested) once there's a catalog to show
             viewers = self._resolve_viewers(self.viewer_catalog)
             self._app._jdaviz_helper.load(catalog,
                                           format='Source Catalog',
                                           data_label=f"{data_label_prefix}"
                                                      f"{_CATALOG_FROM_INPUT_SUFFIX}",
                                           viewer=viewers,
-                                          col_ra='RA',
-                                          col_dec='DEC',
-                                          col_id='ID')
+                                          col_ra='RA', col_dec='DEC', col_id='ID')
         except Exception as e:  # nosec
             self._loader_message(f"Failed to build source catalog from imported data: {e}",
                                  color='warning', traceback=e)
