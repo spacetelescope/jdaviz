@@ -28,10 +28,10 @@ def _slice(helper, ramp_cube):
     assert not sl.is_playing
 
     helper.load(ramp_cube, data_label='test', format="Ramp")
-    app.add_data_to_viewer("group-viewer", "test")
-    app.add_data_to_viewer("diff-viewer", "test")
-    app.add_data_to_viewer("integration-viewer", "test (median)")
-    sv = helper.viewers['integration-viewer']._obj.glue_viewer
+    app.add_data_to_viewer('3D Ramp')
+    app.add_data_to_viewer('3D Ramp Diff', "test")
+    app.add_data_to_viewer('Ramp Integration', "test (median)")
+    sv = helper.viewers['Ramp Integration']._obj.glue_viewer
 
     # sample ramp only has 10 groups
     assert len(sv.slice_values) == 10
@@ -40,11 +40,11 @@ def _slice(helper, ramp_cube):
     assert len(slice_values) == 10
 
     assert sl.value == slice_values[len(slice_values) // 2]
-    assert helper._app.get_viewer("group-viewer").slice == len(slice_values) // 2
-    assert helper._app.get_viewer("group-viewer").state.slices[-1] == 5
-    assert helper._app.get_viewer("diff-viewer").state.slices[-1] == 5
+    assert helper._app.get_viewer('3D Ramp').slice == len(slice_values) // 2
+    assert helper._app.get_viewer('3D Ramp').state.slices[-1] == 5
+    assert helper._app.get_viewer('3D Ramp Diff').state.slices[-1] == 5
     sl.value = float(slice_values[0])
-    assert helper._app.get_viewer("group-viewer").slice == 0
+    assert helper._app.get_viewer('3D Ramp').slice == 0
     assert sl.value == slice_values[0]
 
     sl.value = float(slice_values[1])
@@ -89,10 +89,11 @@ def test_indicator_settings_jwst(deconfigged_helper, jwst_level_1b_ramp):
 def _indicator_settings(helper, ramp):
     helper.load(ramp, data_label='test', format='Ramp')
     app = helper._app
-    app.add_data_to_viewer("group-viewer", "test")
-    app.add_data_to_viewer("integration-viewer", "test (median)")
+    app.add_data_to_viewer('3D Ramp', "test")
+    app.add_data_to_viewer('Ramp Integration', "test (median)")
     sl = helper.plugins['Ramp Slice']._obj
-    sv = app.get_viewer('integration-viewer')
+
+    sv = app.get_viewer('Ramp Integration')
     indicator = sv.slice_indicator
 
     assert sl.show_indicator is True
@@ -120,7 +121,7 @@ def test_init_slice_jwst(deconfigged_helper, jwst_level_1b_ramp):
 def _init_slice(helper, ramp):
     helper.load(ramp, data_label='test', format='Ramp')
 
-    fv = helper._app.get_viewer('group-viewer')
+    fv = helper._app.get_viewer('3D Ramp')
     sl = helper.plugins['Ramp Slice']
     slice_values = sl._obj.valid_selection_values_sorted
 
