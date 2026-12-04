@@ -93,9 +93,12 @@ class TestSubsetImporter:
                            match=r"subset_label contained invalid labels: \['Subset 2'\]"):  # noqa
             importer()
 
-    def test_subset_importer_is_valid(self, regions_input, spectral_region):
+    def test_subset_importer_is_valid(self, circle_region, regions_input, spectral_region):
         """Test all string-returning scenarios in SubsetImporter._check_is_valid."""
 
+        importer = self.generate_importer(circle_region)
+        assert importer._check_is_valid() == ''
+        
         importer = self.generate_importer(regions_input)
         assert importer._check_is_valid() == ''
 
@@ -104,7 +107,7 @@ class TestSubsetImporter:
 
         # Non-Region/SpectralRegion input
         importer = self.generate_importer('not a region')
-        assert importer._check_is_valid() == 'Input must be a Regions or SpectralRegion object.'
+        assert importer._check_is_valid() == 'Input must be a Region, Regions, or SpectralRegion object.'
 
         # When Subset Tools plugin is not available
         from jdaviz.configs.deconfigged.helper import App as DeconfiggedApp
