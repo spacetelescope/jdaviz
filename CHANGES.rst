@@ -41,6 +41,8 @@ Bug Fixes
 - Fix the xatt/yatt choices for creating a scatter viewer to be the common columns across
   all selected datasets. [#4562]
 
+- Adds support for querying Roman data from astroquery. [#4544]
+
 Mosviz
 ^^^^^^
 
