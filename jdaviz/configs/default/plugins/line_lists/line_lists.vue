@@ -314,7 +314,7 @@
                   </v-row>
                   <v-row class="row-min-bottom-padding vuetify2" >
                     <v-col cols=6 style="padding-bottom: 3px; padding-top: 0px">
-                      <v-subheader class="pl-0 slider-label" style="height: 16px"><b>Rest</b/></v-subheader>
+                      <v-subheader class="pl-0 slider-label" style="height: 16px"><b>Rest</b></v-subheader>
                       <v-text-field
                         variant="underlined"
                         v-model="line.rest"
@@ -326,7 +326,7 @@
                       ></v-text-field>
                     </v-col>
                     <v-col cols=6 style="padding-top: 0px">
-                      <v-subheader class="pl-0 slider-label" style="height: 16px"><b>Observed</b/></v-subheader>
+                      <v-subheader class="pl-0 slider-label" style="height: 16px"><b>Observed</b></v-subheader>
                       <v-text-field
                         variant="underlined"
                         :model-value="line.obs"
@@ -345,7 +345,7 @@
               </j-flex-row>
             </div>
           </v-expansion-panel-text>
-        <v-expansion-panel>
+        </v-expansion-panel>
       </v-expansion-panels>
     </j-flex-row>
 

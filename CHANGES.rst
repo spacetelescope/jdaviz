@@ -18,6 +18,8 @@ Bug Fixes
 - Bail out early for invalid inputs in the ramp importer to avoid time-consuming
   operations for large tables. [#4570]
 
+- Fix a UI problem that prevented the Line Lists plugin from rendering in some contexts. [#4585]
+
 Mosviz
 ^^^^^^
 
