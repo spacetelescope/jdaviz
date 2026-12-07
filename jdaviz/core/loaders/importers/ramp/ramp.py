@@ -89,6 +89,13 @@ class RampImporter(BaseImporterToDataCollection):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
+        # skip building components (most importantly the integration select,
+        # which will have one entry per row of input[1].data and will attempt to
+        # construct this for large tables unless we bail out early) for inputs
+        # thats will be rejected by the ramp importer anyway
+        if not self.is_valid:
+            return
+
         def viewer_in_registry_names(supported_viewers):
             def viewer_filter(viewer):
                 classes = [viewer_registry.members.get(item.get('reference')).get('cls')

@@ -41,6 +41,9 @@ Bug Fixes
 - Fix the xatt/yatt choices for creating a scatter viewer to be the common columns across
   all selected datasets. [#4562]
 
+- Bail out early for invalid inputs in the ramp importer to avoid time-consuming
+  operations for large tables. [#4570]
+
 Mosviz
 ^^^^^^
 
