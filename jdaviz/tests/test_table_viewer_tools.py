@@ -13,6 +13,7 @@ from glue.core.roi import CircularROI
 from glue.core.subset import ElementSubsetState, RangeSubsetState, RoiSubsetState
 
 from jdaviz.core.marks import PluginScatter, TableSelectionMark
+from jdaviz.core.events import SnackbarMessage
 
 
 class TestTableViewerTools:
@@ -620,6 +621,113 @@ class TestTableViewerTools:
         assert 'new_col' in editable
         assert '123' in editable
         assert 'none_col' in editable
+
+    def test_add_column_toolbar_types_and_edits(self, monkeypatch):
+        tv = self.table_viewer
+        toolbar = tv.toolbar
+        messages = []
+        broadcast = tv.session.hub.broadcast
+
+        def capture(message):
+            if isinstance(message, SnackbarMessage):
+                messages.append(message)
+            broadcast(message)
+
+        monkeypatch.setattr(tv.session.hub, 'broadcast', capture)
+
+        def add(name, dtype, fill):
+            toolbar.tools['jdaviz:table_add_column'].activate()
+            toolbar.custom_widget_selected = [name, dtype, fill]
+            toolbar.tools['jdaviz:table_apply_add_column'].activate()
+
+        toolbar.tools['jdaviz:table_add_column'].activate()
+        assert [widget['type'] for widget in toolbar.custom_widget_items] == [
+            'text', 'select', 'text']
+        assert toolbar.custom_widget_selected == ['', 'float', '']
+        toolbar.restore_tools()
+
+        add('empty_float', 'float', '')
+        assert np.isnan(tv.widget_table.data['empty_float']).all()
+        add('filled_float', 'float', '1.5')
+        assert np.all(tv.widget_table.data['filled_float'] == 1.5)
+        add('empty_string', 'string', '')
+        add('numeric_string', 'string', '123')
+        assert tv.widget_table.data.get_component('empty_string').data.dtype == np.dtype('U32')
+        assert np.all(tv.widget_table.data['empty_string'] == '')
+        assert np.all(tv.widget_table.data['numeric_string'] == '123')
+
+        table = tv.widget_table
+        table.vue_cell_edited({'row': 0, 'column': 'numeric_string', 'value': 'hello'})
+        assert table.data['numeric_string'][0] == 'hello'
+        table.vue_cell_edited({'row': 0, 'column': 'empty_string', 'value': 'a' * 32})
+        assert table.data['empty_string'][0] == 'a' * 32
+        assert not messages
+        table.vue_cell_edited({'row': 0, 'column': 'empty_string', 'value': 'b' * 33})
+        assert table.data['empty_string'][0] == 'b' * 32
+        assert 'truncated to 32 characters' in messages[-1].text
+        assert messages[-1].color == 'warning'
+
+        add('too_long', 'string', 'c' * 33)
+        assert np.all(table.data['too_long'] == 'c' * 32)
+        assert 'truncated to 32 characters' in messages[-1].text
+        assert messages[-1].color == 'warning'
+        assert toolbar.tool_override_mode != 'Add Column'
+        n_messages = len(messages)
+        add('max_length', 'string', 'c' * 32)
+        assert table.data['max_length'][0] == 'c' * 32
+        assert len(messages) == n_messages
+
+        add('invalid_float', 'float', 'hello')
+        assert 'invalid_float' not in [str(c) for c in table.data.main_components]
+        assert 'valid float' in messages[-1].text
+        assert toolbar.tool_override_mode == 'Add Column'
+        toolbar.restore_tools()
+
+        add('empty_float', 'float', '1')
+        assert 'already exists' in messages[-1].text
+        assert toolbar.tool_override_mode == 'Add Column'
+        toolbar.restore_tools()
+
+    def test_numeric_cell_edit_type_errors(self, monkeypatch):
+        tv = self.table_viewer
+        tv.add_column('float_col', [1.5] * 5)
+        tv.add_column('int_col', [1] * 5)
+        table = tv.widget_table
+        messages = []
+        broadcast = tv.session.hub.broadcast
+
+        def capture(message):
+            if isinstance(message, SnackbarMessage):
+                messages.append(message)
+            broadcast(message)
+
+        monkeypatch.setattr(tv.session.hub, 'broadcast', capture)
+
+        for column, value, expected_type in [('float_col', 'hello', 'float'),
+                                             ('int_col', '1.5', 'integer')]:
+            original = table.data[column][0]
+            table.vue_cell_edited({'row': 0, 'column': column, 'value': value})
+            assert table.data[column][0] == original
+            assert column in messages[-1].text
+            assert expected_type in messages[-1].text
+            assert messages[-1].color == 'error'
+
+        n_messages = len(messages)
+        table.vue_cell_edited({'row': 0, 'column': 'float_col', 'value': '2.5'})
+        table.vue_cell_edited({'row': 0, 'column': 'int_col', 'value': '2'})
+        assert table.data['float_col'][0] == 2.5
+        assert table.data['int_col'][0] == 2
+        assert len(messages) == n_messages
+
+        table.data.get_component('int_col').units = 'm'
+        table.state.column_display_units = {'int_col': 'cm'}
+        table.vue_cell_edited({'row': 0, 'column': 'int_col', 'value': '160.0'})
+        assert table.data['int_col'][0] == 2
+        assert len(messages) == n_messages
+        table.vue_cell_edited({'row': 0, 'column': 'int_col', 'value': 'invalid'})
+        assert table.data['int_col'][0] == 2
+        assert 'int_col' in messages[-1].text
+        assert messages[-1].color == 'error'
 
     def test_update_column(self):
         """

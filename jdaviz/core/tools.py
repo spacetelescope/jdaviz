@@ -8,6 +8,7 @@ from echo import delay_callback
 from functools import cached_property
 from glue.config import viewer_tool
 from glue.core import HubListener
+from glue.core.component import CategoricalComponent
 from glue.core.message import (ComponentReplacedMessage, DataAddComponentMessage,
                                DataRemoveComponentMessage, DataRenameComponentMessage)
 from glue.viewers.common.tool import Tool
@@ -24,7 +25,8 @@ from bqplot.interacts import BrushSelector, BrushIntervalSelector
 
 from jdaviz.core.events import (LineIdentifyMessage, SpectralMarksChangedMessage,
                                 CatalogSelectClickEventMessage, FootprintSelectClickEventMessage,
-                                FootprintOverlayClickMessage, TableSelectRowClickMessage)
+                                FootprintOverlayClickMessage, TableSelectRowClickMessage,
+                                SnackbarMessage)
 from jdaviz.core.marks import SpectralLine, FootprintOverlay, RegionOverlay
 from jdaviz.utils import get_top_layer_index, in_ra_comps, in_dec_comps
 
@@ -954,6 +956,10 @@ class TableAddColumn(Tool):
             'Add Column',
             custom_widgets=[
                 {'type': 'text', 'label': 'Column Name', 'selected': ''},
+                {'type': 'select', 'label': 'Data Type',
+                 'items': [{'label': 'Float', 'value': 'float'},
+                           {'label': 'String', 'value': 'string'}],
+                 'selected': 'float'},
                 {'type': 'text', 'label': 'Value', 'selected': ''},
             ],
         )
@@ -976,24 +982,39 @@ class TableApplyAddColumn(Tool):
 
     def activate(self):
         selected = self.viewer.toolbar.custom_widget_selected
-        column_name = (selected[0] if len(selected) > 0 else '').strip()
-        fill_str = (selected[1] if len(selected) > 1 else '').strip()
+        column_name = (selected[0] or '').strip() if len(selected) > 0 else ''
+        dtype = selected[1] if len(selected) > 1 else 'float'
+        fill_str = (selected[2] or '').strip() if len(selected) > 2 else ''
+        truncated = False
 
-        if column_name:
-            # Parse fill value: empty → nan, numeric → float, else string
-            if fill_str == '':
-                fill_value = np.nan
-            else:
+        try:
+            if not column_name:
+                raise ValueError('Enter a column name.')
+            if dtype == 'float':
                 try:
-                    fill_value = float(fill_str)
+                    fill_value = float(fill_str) if fill_str else np.nan
                 except ValueError:
-                    fill_value = fill_str
+                    raise ValueError('Enter a valid float fill value.') from None
+                data = np.full(self.viewer.widget_table.data.size, fill_value)
+            elif dtype == 'string':
+                if len(fill_str) > 32:
+                    fill_str = fill_str[:32]
+                    truncated = True
+                # Prevent Glue from auto-converting numeric-looking strings to numbers.
+                data = CategoricalComponent(
+                    np.full(self.viewer.widget_table.data.size, fill_str, dtype='U32'))
+            else:
+                raise ValueError(f'Unsupported column data type: {dtype}')
+            self.viewer.add_column(column_name, data=data)
+        except ValueError as exc:
+            self.viewer.session.hub.broadcast(
+                SnackbarMessage(str(exc), color='error', sender=self))
+            return
 
-            try:
-                self.viewer.add_column(column_name, fill_value=fill_value)
-            except Exception:  # nosec
-                pass
-
+        if truncated:
+            self.viewer.session.hub.broadcast(SnackbarMessage(
+                'String fill value was truncated to 32 characters.',
+                color='warning', sender=self))
         self.viewer.toolbar.restore_tools()
 
     def is_visible(self):
