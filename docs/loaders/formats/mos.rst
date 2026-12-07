@@ -80,3 +80,18 @@ through ``importer.data_label``.
 ``auto_extract_2d`` is off by default because MOS directories are expected to
 include their own 1D spectra. When enabled, a 1D spectrum is also extracted
 from each imported 2D spectrum.
+
+Catalog Row Associations
+========================
+
+For each imported source catalog, the importer populates ``Data: <viewer>``
+columns for the selected image, 1D spectrum, and 2D spectrum viewers. Catalog
+source IDs are taken from the ``label`` column, falling back to ``id``,
+``source_id``, or ``sourceid`` (case-insensitively), and matched to the
+``SOURCEID`` metadata of imported spectra. Unmatched spectra are reported.
+Catalog viewers do not receive association columns.
+
+Images with a ``SOURCEID`` are matched to that source. A single image without
+a source ID is shared by every row. For multiple images without source IDs,
+the image ``PUPIL`` (NIRISS) or ``FILTER`` (other instruments) is matched to
+the spectra associated with each row. Failed imports are not associated.
