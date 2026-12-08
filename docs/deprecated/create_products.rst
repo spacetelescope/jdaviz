@@ -1,3 +1,5 @@
+:nosearch:
+
 .. _configs_create_products:
 
 Creating Jdaviz-readable Products

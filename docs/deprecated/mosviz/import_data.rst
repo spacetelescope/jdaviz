@@ -1,3 +1,5 @@
+:nosearch:
+
 .. _mosviz-import-api:
 
 **************************
