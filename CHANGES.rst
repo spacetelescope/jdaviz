@@ -46,7 +46,7 @@ Bug Fixes
 
 - Fix a UI problem that prevented the Line Lists plugin from rendering in some contexts. [#4585]
 
-- Upgrade solara to fix sidebar tray being too wide. [#4593]
+- Bump solara pin to fix sidebar tray width when running in the solara context. [#4593]
 
 Mosviz
 ^^^^^^
