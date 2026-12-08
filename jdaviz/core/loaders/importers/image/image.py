@@ -642,7 +642,7 @@ def _validate_asdf_image_ext(item):
     if traverse_tree == {}:
         return False
 
-    return traverse_tree.world_n_dim == 2
+    return getattr(traverse_tree, 'world_n_dim') == 2
 
 
 def _validate_roman_imagemodel_ext(item):
