@@ -152,14 +152,13 @@ Accessing the Plugin
 
 .. code-block:: python
 
-    from jdaviz import Imviz
+    import jdaviz as jd
 
-    imviz = Imviz()
-    imviz.show()
-    imviz.load('image.fits', format='Image')
+    jd.show()
+    jd.load('image.fits', format='Image')
 
     # Access plugin
-    plg = imviz.plugins['Aperture Photometry']
+    plg = jd.plugins['Aperture Photometry']
 
 Basic Usage
 -----------

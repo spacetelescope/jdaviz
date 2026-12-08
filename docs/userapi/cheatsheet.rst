@@ -96,6 +96,15 @@ Loading Data
     ldr.format = 'Image'
     ldr.load()
 
+**Using batch load for multiple files:**
+
+.. code-block:: python
+
+    with jd.batch_load():
+        for filepath in filepaths:
+            jd.load(filepath, format='Image')
+    jd.show()
+
 **Using loaders for astroquery with Gaia:**
 
 .. code-block:: python
