@@ -530,6 +530,13 @@ class BaseResolver(PluginTemplateMixin, CustomToolbarToggleMixin, FootprintDispl
                 with warnings.catch_warnings():
                     warnings.filterwarnings("ignore",
                                             message="hdu= was not specified but multiple tables are present, reading in first available table")  # noqa: E501
+                    # Astropy's FITS unit parser does not support the syntax '(MJy/sr)^2'.
+                    # We suppress this specific warning because the unrecognized units
+                    # are reparsed below using Astropy's generic unit parser, after
+                    # enabling the corresponding custom unit.
+                    warnings.filterwarnings(
+                        "ignore",
+                        message=r"'\(MJy/sr\)\^2' did not parse as fits unit", category=u.UnitsWarning)
                     read_kwargs = {'hdu': hdu} if hdu is not None else {}
                     try:
                         parsed_input = astropyTable.read(parsed_input, **read_kwargs)
@@ -541,7 +548,15 @@ class BaseResolver(PluginTemplateMixin, CustomToolbarToggleMixin, FootprintDispl
             except Exception:  # nosec
                 return None
         if isinstance(parsed_input, astropyTable):
+            for col in parsed_input.itercols():
+                if isinstance(col.unit, u.UnrecognizedUnit):
+                    try:
+                        col.unit = u.Unit(str(col.unit), parse_strict='raise')
+                    except ValueError:
+                        pass
+
             return parsed_input
+
         return None
 
     def _parsed_input_to_observation_table(self, parsed_input_table):
