@@ -4,8 +4,12 @@ import sys
 if __name__ == "__main__":
     multiprocessing.freeze_support()
 
-from pathlib import Path
 import os
+if sys.platform.startswith("linux"): 
+    if getattr(sys, "frozen", False):
+        os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu")
+
+from pathlib import Path
 
 from qtpy import QtCore
 from qtpy.QtGui import QPixmap, QFont
