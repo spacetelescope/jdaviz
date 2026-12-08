@@ -143,6 +143,29 @@ Loading Data
     ldr.importer.viewer.new_label = 'Source Catalog Table'
     ldr.load()
 
+Accessing data
+---------------
+
+**Accessing data**
+
+.. code-block:: python
+
+    datasets = jd.datasets
+    data = datasets['datasetname'].get_data()
+
+**Accessing data labels**
+
+.. code-block:: python
+
+    datasets = jd.viewers['Image'].data_menu.data_labels_loaded
+
+**Accessing visibile data labels**
+
+.. code-block:: python
+
+    datasets = jd.viewers['Image'].data_menu.data_labels_visible
+
+
 Working with Plugins
 --------------------
 
