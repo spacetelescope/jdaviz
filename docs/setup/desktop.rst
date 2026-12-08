@@ -43,6 +43,8 @@ right click on the application, select Open, and press Accept to open the app.
 Windows and Linux
 ^^^^^^^^^^^^^^^^^
 The standalone apps for Windows and Linux are coming soon. 
+
+
 .. We maintain distributions for both Windows and Linux; however, these are less thoroughly tested than other ways of running Jdaviz. 
 .. If you run into any issues, please open an issue on the `github repo <https://github.com/spacetelescope/jdaviz/issues>`_ so we can investigate.
 
