@@ -56,7 +56,8 @@ The Windows standalone app is supported on Windows 11 or higher.  Currently, the
 If you want to download the latest version, please remove the previous version first.
 
 .. button-link::  https://github.com/spacetelescope/jdaviz/releases/latest/download/jdaviz-standalone-windows.zip
-    :color: primary
+    :color: secondary
+    :class: disabled-btn
     :align: center
     :shadow:
     
@@ -71,7 +72,8 @@ The Linux standalone app is supported on Ubuntu 22.04 or higher. Currently, ther
 If you want to download the latest version, please remove the previous version first.
 
 .. button-link::  https://github.com/spacetelescope/jdaviz/releases/latest/download/jdaviz-standalone-ubuntu.zip
-    :color: primary
+    :color: secondary
+    :class: disabled-btn
     :align: center
     :shadow:
     
