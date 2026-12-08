@@ -18,6 +18,7 @@ datas = [
     (Path(sys.prefix) / "share" / "jupyter", "./share/jupyter"),
     (Path(sys.prefix) / "etc" / "jupyter", "./etc/jupyter")] + \
     copy_metadata('echo') 
+datas += collect_data_files("PyQt6", includes=["**/plugins/xcbglintegrations/*"])
 
 block_cipher = None
 
