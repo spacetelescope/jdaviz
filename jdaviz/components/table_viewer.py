@@ -34,8 +34,27 @@ class JdavizTableGlue(TableGlue):
 
     template_file = (__file__, 'table_viewer.vue')
 
+    def format(self, value):
+        if isinstance(value, (float, complex, np.floating, np.complexfloating)) and np.isnan(value):
+            return ''
+        return super().format(value)
+
     def _update_data_value(self, component_id, row_index, new_value):
         dtype = self.data.get_component(component_id).data.dtype
+        is_integer = np.issubdtype(dtype, np.integer)
+        is_float = np.issubdtype(dtype, np.floating)
+        if is_integer or is_float:
+            display_units = self._display_units().get(str(component_id))
+            converter = float if is_float or display_units else int
+            try:
+                converter(new_value)
+            except (ValueError, TypeError):
+                expected = ('a number' if display_units
+                            else 'an integer' if is_integer else 'a float')
+                self.jdaviz_viewer.hub.broadcast(SnackbarMessage(
+                    f'Value for "{component_id}" must be {expected}.',
+                    color='error', sender=self))
+                return
         max_length = None
         if dtype.kind == 'U' and isinstance(new_value, str):
             limit = dtype.itemsize // np.dtype('U1').itemsize

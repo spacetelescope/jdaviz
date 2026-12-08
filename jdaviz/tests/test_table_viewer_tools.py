@@ -721,11 +721,11 @@ class TestTableViewerTools:
 
         table.data.get_component('int_col').units = 'm'
         table.state.column_display_units = {'int_col': 'cm'}
-        table.vue_cell_edited({'row': 0, 'column': 'int_col', 'value': '160.0'})
-        assert table.data['int_col'][0] == 2
+        table.vue_cell_edited({'row': 0, 'column': 'int_col', 'value': '360.0'})
+        assert table.data['int_col'][0] == 4
         assert len(messages) == n_messages
         table.vue_cell_edited({'row': 0, 'column': 'int_col', 'value': 'invalid'})
-        assert table.data['int_col'][0] == 2
+        assert table.data['int_col'][0] == 4
         assert 'int_col' in messages[-1].text
         assert messages[-1].color == 'error'
 
