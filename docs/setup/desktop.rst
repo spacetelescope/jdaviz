@@ -42,38 +42,41 @@ right click on the application, select Open, and press Accept to open the app.
 
 Windows and Linux
 ^^^^^^^^^^^^^^^^^
-The standalone apps for Windows and Linux are coming soon. 
+We maintain distributions for both Windows and Linux; however, these are less thoroughly tested than other ways of running Jdaviz. 
+If you run into any issues, please open an issue on the `github repo <https://github.com/spacetelescope/jdaviz/issues>`_ so we can investigate.
+
+.. admonition:: Custom Alert Title
+   :class: note
+
+   Issues with the installation for the standalone apps for Windows and Linux are currently being investigated.  
 
 
-.. We maintain distributions for both Windows and Linux; however, these are less thoroughly tested than other ways of running Jdaviz. 
-.. If you run into any issues, please open an issue on the `github repo <https://github.com/spacetelescope/jdaviz/issues>`_ so we can investigate.
+Windows
+~~~~~~~
+The Windows standalone app is supported on Windows 11 or higher.  Currently, there is no automatic update capability.  
+If you want to download the latest version, please remove the previous version first.
 
-.. Windows
-.. ~~~~~~~
-.. The Windows standalone app is supported on Windows 11 or higher.  Currently, there is no automatic update capability.  
-.. If you want to download the latest version, please remove the previous version first.
-
-.. .. button-link::  https://github.com/spacetelescope/jdaviz/releases/latest/download/jdaviz-standalone-windows.zip
-..     :color: primary
-..     :align: center
-..     :shadow:
+.. button-link::  https://github.com/spacetelescope/jdaviz/releases/latest/download/jdaviz-standalone-windows.zip
+    :color: primary
+    :align: center
+    :shadow:
     
-..     Download Jdaviz for Windows
+    Download Jdaviz for Windows
 
-.. After downloading, unzip the package, and click to open the executable to launch Jdaviz.
+After downloading, unzip the package, and click to open the executable to launch Jdaviz.
 
 
-.. Linux
-.. ~~~~~
-.. The Linux standalone app is supported on Ubuntu 22.04 or higher. Currently, there is no automatic update capability.  
-.. If you want to download the latest version, please remove the previous version first.
+Linux
+~~~~~
+The Linux standalone app is supported on Ubuntu 22.04 or higher. Currently, there is no automatic update capability.  
+If you want to download the latest version, please remove the previous version first.
 
-.. .. button-link::  https://github.com/spacetelescope/jdaviz/releases/latest/download/jdaviz-standalone-ubuntu.zip
-..     :color: primary
-..     :align: center
-..     :shadow:
+.. button-link::  https://github.com/spacetelescope/jdaviz/releases/latest/download/jdaviz-standalone-ubuntu.zip
+    :color: primary
+    :align: center
+    :shadow:
     
-..     Download Jdaviz for Ubuntu
+    Download Jdaviz for Ubuntu
 
-.. After downloading, unzip the package, and click to open the executable to launch Jdaviz.
+After downloading, unzip the package, and click to open the executable to launch Jdaviz.
 
