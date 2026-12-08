@@ -12,9 +12,6 @@ This tool allows for interactively creating markers in any viewer and logging in
 the location of that marker along with the applicable data and viewer labels into a table. It also
 allows the user to measure distances between points in a viewer.
 
-To overlay positions from an existing catalog on an image, use the
-:ref:`Source Catalog loader <loaders-format-catalog-overview>`.
-
 UI Access
 =========
 
@@ -77,3 +74,8 @@ To export the table into the notebook or clear the table via the API:
     markersplugin = jd.plugins['Markers']
     t = markersplugin.export_table()
     markersplugin.clear_table()
+
+See Also
+========
+
+- :ref:`loaders-format-catalog-overview` - Overlay positions from an existing catalog on an image
