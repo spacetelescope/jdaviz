@@ -45,8 +45,7 @@ Windows and Linux
 We maintain distributions for both Windows and Linux; however, these are less thoroughly tested than other ways of running Jdaviz. 
 If you run into any issues, please open an issue on the `github repo <https://github.com/spacetelescope/jdaviz/issues>`_ so we can investigate.
 
-.. admonition:: Custom Alert Title
-   :class: note
+.. warning::
 
    Issues with the installation for the standalone apps for Windows and Linux are currently being investigated.  
 
