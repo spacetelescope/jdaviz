@@ -14,13 +14,13 @@ from glue.core.roi import CircularAnnulusROI, CircularROI, EllipticalROI, Rectan
 from glue.core.subset import Subset, ElementSubsetState
 from glue.core.subset_group import GroupedSubset
 from glue.viewers.histogram.state import HistogramViewerState
+from glue.viewers.common.line_layers import LineLayerState
 from glue.viewers.scatter.state import ScatterViewerState
 from glue.viewers.scatter.state import ScatterLayerState as BqplotScatterLayerState
 from glue.utils import avoid_circular
 
 from glue_astronomy.spectral_coordinates import SpectralCoordinates
 from glue_jupyter.bqplot.profile import BqplotProfileView
-from glue_jupyter.bqplot.common.line_layers import add_vertical_lines
 from glue_jupyter.bqplot.histogram import BqplotHistogramView
 from glue_jupyter.bqplot.image import BqplotImageView
 from glue_jupyter.bqplot.scatter import BqplotScatterView
@@ -50,6 +50,7 @@ from jdaviz.core.events import (SnackbarMessage,
                                 RestoreToolbarMessage,
                                 TableSelectRowClickMessage)
 from jdaviz.core.freezable_state import FreezableProfileViewerState
+from jdaviz.core.line_layers import add_vertical_line_layer
 from jdaviz.core.spectral_line_layers import (
     is_spectral_line_table, observed_wavelength_id, sync_spectral_line_links,
     sync_spectral_line_components, component_datasets)
@@ -1150,7 +1151,7 @@ class JdavizProfileView(JdavizViewerMixin, BqplotProfileView):
         for layer_state in self.state.layers:
             if hasattr(layer_state, 'layer'):
                 lyr = layer_state.layer
-                if is_spectral_line_table(getattr(lyr, 'data', lyr)):
+                if isinstance(layer_state, LineLayerState):
                     continue
 
                 # For raw data, just include the data itself
@@ -1246,10 +1247,7 @@ class JdavizProfileView(JdavizViewerMixin, BqplotProfileView):
             if observed_wavelength_id(data) is None or data not in self.session.data_collection:
                 return False
             sync_spectral_line_components(self.jdaviz_app, data, create=True)
-            artist = add_vertical_lines(self, data)
-            for attr, value in dict(layer_state, color=color, alpha=alpha).items():
-                if value is not None and hasattr(artist.state, attr):
-                    setattr(artist.state, attr, value)
+            add_vertical_line_layer(self, data, color=color, alpha=alpha, **layer_state)
             for component_data in component_datasets(data).values():
                 self.jdaviz_app.add_data_to_viewer(self.reference, component_data.label)
             self.state.reset_limits()
@@ -1328,7 +1326,7 @@ class JdavizProfileView(JdavizViewerMixin, BqplotProfileView):
         # Loop through all active data in the viewer
         for index, layer_state in enumerate(self.state.layers):
             lyr = layer_state.layer
-            if is_spectral_line_table(getattr(lyr, 'data', lyr)):
+            if isinstance(layer_state, LineLayerState):
                 continue
             comps = [str(component) for component in lyr.components]
 
@@ -1380,7 +1378,7 @@ class JdavizProfileView(JdavizViewerMixin, BqplotProfileView):
         for index, layer_state in enumerate(self.state.layers):
             lyr = layer_state.layer
 
-            if is_spectral_line_table(getattr(lyr, 'data', lyr)):
+            if isinstance(layer_state, LineLayerState):
                 continue
             # Skip subsets
             if hasattr(lyr, "subset_state"):

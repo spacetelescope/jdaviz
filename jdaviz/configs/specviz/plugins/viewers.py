@@ -25,6 +25,7 @@ from jdaviz.core.unit_conversion_utils import (spectral_unit_conversion,
 from jdaviz.utils import SPECTRAL_AXIS_COMP_LABELS
 from jdaviz.core.freezable_state import FreezableProfileViewerState
 from jdaviz.core.spectral_line_layers import is_spectral_line_table, observed_wavelength_id
+from jdaviz.core.template_mixin import _is_spectrum_data
 from jdaviz.configs.default.plugins.viewers import JdavizViewerMixin, JdavizProfileView
 from jdaviz.configs.cubeviz.plugins.viewers import WithSliceIndicator
 
@@ -100,9 +101,7 @@ class Spectrum1DViewer(JdavizProfileView, WithSliceIndicator):
             return True
 
         def spectrum_or_lines(data):
-            return (is_spectral_line_table(data)
-                    or data.meta.get('_importer') == 'SpectrumImporter'
-                    or data.meta.get('_data_type') == '1D Spectrum')
+            return is_spectral_line_table(data) or _is_spectrum_data(data)
 
         self.data_menu._obj.dataset.add_filter(spectrum_or_lines, compatible_units)
         self.data_menu.layer.add_filter('not_trace', 'not_spatial_subset_in_profile_viewer')

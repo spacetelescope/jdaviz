@@ -204,6 +204,11 @@ def show_widget(widget, loc, title, height=None):
         raise ValueError(f"Unrecognized display location: {loc}")
 
 
+def _is_spectrum_data(data):
+    return (data.meta.get('_importer') == 'SpectrumImporter' or
+            data.meta.get('_data_type') == '1D Spectrum')
+
+
 def _is_spectrum_viewer(viewer):
     return viewer.__class__.__name__ in ('CubevizProfileView',
                                          'MosvizProfileView',
@@ -5197,8 +5202,7 @@ class DatasetSelect(SelectPluginComponent):
             return (is_image(data) or is_flux_cube(data)) and not is_2d_spectrum_or_trace(data)
 
         def is_spectrum(data):
-            return (data.meta.get('_importer') == 'SpectrumImporter' or
-                    data.meta.get('_data_type') == '1D Spectrum')
+            return _is_spectrum_data(data)
 
         def is_2d_spectrum_or_trace(data):
             return (data.meta.get('_importer') in ('Spectrum2DImporter', 'TraceImporter') and
