@@ -1,3 +1,5 @@
+:nosearch:
+
 *********************
 Data Analysis Plugins
 *********************

@@ -1,3 +1,5 @@
+:nosearch:
+
 .. _jdaviz_instrument_table:
 
 **********

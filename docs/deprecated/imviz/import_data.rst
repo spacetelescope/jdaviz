@@ -1,3 +1,5 @@
+:nosearch:
+
 .. _imviz-import-data:
 
 *************************
