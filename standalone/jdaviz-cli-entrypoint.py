@@ -80,6 +80,13 @@ def _should_show_startup_splash(args):
 
 
 if __name__ == "__main__":
+    if sys.platform.startswith("win"):
+        if sys.stdout is None:
+            sys.stdout = open(os.devnull, "w", encoding="utf-8")
+        if sys.stderr is None:
+            sys.stderr = open(os.devnull, "w", encoding="utf-8")
+        if sys.stdin is None:
+            sys.stdin = open(os.devnull, "r", encoding="utf-8")
 
     if _should_show_startup_splash(sys.argv[1:]):
         _show_early_splash()
