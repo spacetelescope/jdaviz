@@ -26,7 +26,7 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
 
     # redshift for all lines in the currently selected component. kept in sync
     # with the corresponding entry in self._components
-    component_redshift = FloatHandleEmpty(0).tag(sync=True)
+    redshift = FloatHandleEmpty(0).tag(sync=True)
 
     # read-only: per-line info (name, rest, obs, show) for the currently
     # selected component, for display in the UI
@@ -145,8 +145,7 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
                 if data.meta.get('_importer') == 'SpectralLinesImporter']
 
     def _on_line_table_changed(self, msg):
-        if (self._renaming_component
-                or msg.sender.meta.get('_importer') != 'SpectralLinesImporter'):
+        if self._renaming_component:
             return
         from jdaviz.core.spectral_line_layers import sync_spectral_line_components
         # Do not activate unplotted sources; the helper owns projection recursion.
@@ -324,36 +323,38 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
 
         self._syncing_component_info = True
         try:
-            self.component_redshift = info['redshift']
+            self.redshift = info['redshift']
         finally:
             self._syncing_component_info = False
 
         self._update_component_lines()
 
-    @observe('component_redshift')
-    def _on_component_redshift_changed(self, change):
+    @observe('redshift')
+    def _on_redshift_changed(self, change):
         if self._syncing_component_info or not self.component_selected:
             # either this is us loading a value above (not a user edit), or there is
             # currently no selected component to store the value against
             return
-        if self.component_redshift == '':
+        if self.redshift == '':
             return
-        if self.component_redshift < 0:
+        if self.redshift < 0:
             # redshift cannot be negative
             self._syncing_component_info = True
             try:
-                self.component_redshift = 0
+                self.redshift = 0
             finally:
                 self._syncing_component_info = False
         self._components.setdefault(self.component_selected, self._default_component_info())
-        self._components[self.component_selected]['redshift'] = self.component_redshift
+        self._components[self.component_selected]['redshift'] = self.redshift
         for data in self._line_table_data():
             self._add_component_column(self.component_selected, data=data)
         self._update_component_lines()
 
     @property
     def user_api(self):
-        return PluginUserApi(self, expose=('component', 'redshift'))
+        return PluginUserApi(self, expose=('component', 'add_component',
+                                           'remove_component', 'rename_component',
+                                           'redshift'))
 
     def _on_viewer_data_changed(self, msg=None):
         self._set_relevant()
@@ -390,3 +391,44 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
         default_name = 'spectral line database'
         if any(item['name'] == default_name for item in self.loader_items):
             self.loader_selected = default_name
+
+    def rename_component(self, old_lbl, new_lbl):
+        """
+        Rename an existing component instance
+
+        Parameters
+        ----------
+        old_lbl : string
+            current label of the component
+        new_lbl : string
+            new label of the component
+        """
+        # NOTE: the component will call _on_component_rename after updating
+        self.component.rename_choice(old_lbl, new_lbl)
+
+    def add_component(self, lbl):
+        """
+        Add a new component instance, and set it as selected.  Once selected, the traitlets
+        will then control the options of the new component.
+
+        Parameters
+        ----------
+        lbl : string
+            label of the component
+        """
+        # TODO: ability to pass options which would avoid updating the marks until all are set,
+        # probably by setattr(self.user_api, k, v) (and checks in advance that all are valid?)
+        self.component.add_choice(lbl, set_as_selected=True)
+
+    def remove_component(self, lbl):
+        """
+        Remove a component instance.  If selected, the selected component will default to the
+        first entry in the list.
+
+        Parameters
+        ----------
+        lbl : string
+            label of the component
+        """
+        # NOTE: the component will call _on_component_remove after updating
+        self.component.remove_choice(lbl)

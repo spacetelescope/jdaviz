@@ -114,7 +114,7 @@ def test_shared_default_redshift_redraws_both_native_layers(
     plugin.component_selected = 'default'
 
     for redshift in (0.1, 0.5, 0):
-        plugin.component_redshift = redshift
+        plugin.redshift = redshift
         assert first_artist.line_mark is first_mark
         assert second_artist.line_mark is second_mark
         for data, artist, rest in (
@@ -207,7 +207,7 @@ def test_last_spectrum_removal_and_table_deletion_preserve_other_lines(line_help
     assert viewer.state.reference_data is None
     assert_positions(line_artist(viewer, second), [4861.3, 5000])
     plugin = line_helper._app.get_tray_item_from_name('g-spectral-lines')
-    plugin.component_redshift = 0.1
+    plugin.redshift = 0.1
     assert_positions(line_artist(viewer, second), np.array([4861.3, 5000]) * 1.1)
 
 
@@ -277,7 +277,7 @@ def test_component_layers_independent_updates_and_controls(line_helper, spectrum
     viewer.data_menu.add_data(source.label)
     plugin = line_helper._app.get_tray_item_from_name('g-spectral-lines')
     plugin.component.add_choice('second')
-    plugin.component_redshift = 0.1
+    plugin.redshift = 0.1
     second = next(iter(component_datasets(source).values()))
     assert second.label == 'lines [second]'
     assert second.label in viewer.data_menu.layer.choices
@@ -318,7 +318,7 @@ def test_component_layers_independent_updates_and_controls(line_helper, spectrum
     assert second.label in options.layer.choices
     assert second_artist.line_mark is mark
     assert second_artist.state.linewidth == 4
-    plugin.component_redshift = 0.2
+    plugin.redshift = 0.2
     assert_positions(second_artist, ([7200, 7800] * u.AA).to_value(
         viewer.state.x_display_unit, u.spectral()))
     plugin.component.remove_choice('renamed')
@@ -333,7 +333,7 @@ def test_components_created_before_plot_and_multiple_tables(line_helper):
     viewer = empty_viewer(line_helper)
     plugin = line_helper._app.get_tray_item_from_name('g-spectral-lines')
     plugin.component.add_choice('second')
-    plugin.component_redshift = 0.1
+    plugin.redshift = 0.1
     first = import_lines(line_helper, 'first', [6000, 6500] * u.AA)
     second = import_lines(line_helper, 'second', [500, 550] * u.nm)
     assert component_datasets(first) == {}
@@ -342,11 +342,11 @@ def test_components_created_before_plot_and_multiple_tables(line_helper):
     extra_second = next(iter(component_datasets(second).values()))
     assert_positions(line_artist(viewer, extra_first), [6600, 7150])
     assert_positions(line_artist(viewer, extra_second), [5500, 6050])
-    plugin.component_redshift = 0.2
+    plugin.redshift = 0.2
     assert_positions(line_artist(viewer, extra_first), [7200, 7800])
     assert_positions(line_artist(viewer, extra_second), [6000, 6600])
     plugin.component_selected = 'default'
-    plugin.component_redshift = 0.3
+    plugin.redshift = 0.3
     assert_positions(line_artist(viewer, first), [7800, 8450])
     assert_positions(line_artist(viewer, extra_first), [7200, 7800])
     line_helper._app.rename_data(first.label, 'renamed source')
@@ -374,7 +374,7 @@ def test_component_layer_multiple_viewers_and_explicit_removal(line_helper):
     assert_positions(line_artist(second_viewer, extra), [600, 650])
     first_viewer.data_menu.layer.selected = [extra.label]
     first_viewer.data_menu.remove_from_viewer()
-    plugin.component_redshift = 0.1
+    plugin.redshift = 0.1
     assert not any(artist.layer is extra for artist in first_viewer.layers)
     assert_positions(line_artist(second_viewer, extra), [660, 715])
     first_viewer.data_menu.add_data(extra.label)
@@ -389,7 +389,7 @@ def test_primary_component_rename_preserves_layer(line_helper):
     mark = artist.line_mark
     plugin = line_helper._app.get_tray_item_from_name('g-spectral-lines')
     plugin.component.rename_choice('default', 'primary')
-    plugin.component_redshift = 0.1
+    plugin.redshift = 0.1
     assert artist.line_mark is mark
     assert_positions(artist, [6600, 7150])
     plugin.component.add_choice('second')

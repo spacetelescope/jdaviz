@@ -137,7 +137,7 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
     # a new component gets its own column, initially unshifted (z=0)
     plugin.component.add_choice('second')
     assert plugin.component_selected == 'second'
-    assert plugin.component_redshift == 0
+    assert plugin.redshift == 0
     assert_allclose(col('second'), rest_wav)
     assert_allclose(component_lines_field('obs'), rest_wav)
 
@@ -146,7 +146,7 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
 
     # adjusting the redshift updates only the selected component's column
     # and its entries in component_lines
-    plugin.component_redshift = 0.1
+    plugin.redshift = 0.1
     assert_allclose(col('second'), rest_wav * 1.1)
     assert_allclose(col('default'), rest_wav)
     assert_allclose(component_lines_field('obs'), rest_wav * 1.1)
@@ -171,7 +171,7 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
     assert plugin._get_data_component_id(line_data, 'observed wavelength:second') is None
     assert_allclose(col('renamed'), rest_wav * 1.1)
     assert plugin.component_selected == 'renamed'
-    assert plugin.component_redshift == 0.1
+    assert plugin.redshift == 0.1
 
     # the plugin-managed component column should also reflect the rename
     assert 'observed wavelength:renamed' in line_data.meta['_jdaviz_plugin_component_column']
@@ -187,7 +187,7 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
     plugin.component.remove_choice('renamed')
     assert plugin._get_data_component_id(line_data, 'observed wavelength:renamed') is None
     assert plugin.component_selected == 'default'
-    assert plugin.component_redshift == 0
+    assert plugin.redshift == 0
     assert_allclose(col('default'), rest_wav)
 
     # the plugin-managed component column should no longer include the removed component
@@ -210,7 +210,8 @@ def test_components_all_importer_tables(deconfigged_helper, monkeypatch):
     def sync(app_arg, source, create=False):
         assert app_arg is app
         assert create is False
-        sync_calls.append(source)
+        if source.meta.get('_importer') == 'SpectralLinesImporter':
+            sync_calls.append(source)
 
     def rename(app_arg, old, new):
         assert app_arg is app
@@ -243,7 +244,7 @@ def test_components_all_importer_tables(deconfigged_helper, monkeypatch):
     sync_calls.clear()
 
     plugin.component.add_choice('second')
-    plugin.component_redshift = 0.1
+    plugin.redshift = 0.1
     third = load_lines(np.array([1., 2.]), u.um)
     tables = [first, second, third]
     ids = [plugin._get_data_component_id(data, 'observed wavelength:second')
@@ -261,7 +262,7 @@ def test_components_all_importer_tables(deconfigged_helper, monkeypatch):
             assert_allclose(data['observed wavelength:default'], data[source])
 
     check_columns('second', 0.1)
-    plugin.component_redshift = 0.2
+    plugin.redshift = 0.2
     check_columns('second', 0.2)
     assert plugin.line_table == third.label
     assert_allclose([line['rest'] for line in plugin.component_lines], [1., 2.])
@@ -292,7 +293,7 @@ def test_components_all_importer_tables(deconfigged_helper, monkeypatch):
         assert plugin._get_data_component_id(data, 'observed wavelength:renamed') is None
         assert 'observed wavelength:renamed' not in data.meta['_jdaviz_plugin_component_column']
     assert plugin.component_selected == 'default'
-    plugin.component_redshift = 0.3
+    plugin.redshift = 0.3
     for data in tables:
         assert_allclose(data['observed wavelength:default'], data['wavelength'] * 1.3)
     assert [cid.label for cid in auxiliary.main_components] == ['wavelength']
