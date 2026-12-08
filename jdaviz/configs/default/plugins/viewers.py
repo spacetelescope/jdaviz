@@ -9,8 +9,9 @@ from glue.config import data_translator
 from glue.core import BaseData
 from glue.core.edit_subset_mode import NewMode, ReplaceMode
 from glue.core.exceptions import IncompatibleAttribute
+from glue.core.message import EditSubsetMessage
 from glue.core.roi import CircularAnnulusROI, CircularROI, EllipticalROI, RectangularROI
-from glue.core.subset import Subset
+from glue.core.subset import Subset, ElementSubsetState
 from glue.core.subset_group import GroupedSubset
 from glue.viewers.histogram.state import HistogramViewerState
 from glue.viewers.scatter.state import ScatterViewerState
@@ -529,7 +530,7 @@ class JdavizViewerMixin(WithCache):
                     continue
                 setattr(new_layer_state, k, v)
 
-        return JdavizViewerWindow(new_viewer, app=self.jdaviz_app).user_api
+        return new_viewer._viewer_window.user_api
 
     def toggle_focus_mode(self, focus=None):
         """
@@ -977,12 +978,10 @@ class JdavizViewerWindow(TemplateMixin):
             self.coords_info_has_data = bool(coords_info.icon)
             self.coords_info_icon = coords_info.icon
             self.coords_info_dataset_icon = coords_info.dataset_icon
-            coords_info.observe(self._on_coords_info_icon_changed, names=['icon'])
-            coords_info.observe(self._on_coords_info_dataset_icon_changed, names=['dataset_icon'])
-        self._app.state.add_callback('focus_viewer', self._on_focus_viewer_changed)
-        self._on_focus_viewer_changed()
 
-        self.hub.subscribe(self, ViewerRemovedMessage, self._on_viewer_removed)
+        self._app.state.add_callback('focus_viewer', self._on_focus_viewer_changed)
+        # Set this manually here now that there's more code in _on_focus_viewer_changed
+        self.focus_mode = (self._app.state.focus_viewer == self.reference)
 
     def _on_toolbar_override_change(self, change):
         self.tool_override_mode = change['new']
@@ -991,14 +990,38 @@ class JdavizViewerWindow(TemplateMixin):
         pass  # no-op, can be defined by subclasses
 
     def _on_focus_viewer_changed(self, *args):
-        self.focus_mode = (self._app.state.focus_viewer == self.reference)
+
+        coords_info = self._app.session.application._tools.get('g-coords-info')
+        focus_mode = (self._app.state.focus_viewer == self.reference)
+
+        if self.focus_mode == focus_mode:
+            return
+
+        self.focus_mode = focus_mode
+
+        # Add coords_info observe handlers if this viewer is being focused, remove if not
+        if self.focus_mode:
+            if ('icon' not in coords_info._trait_notifiers or
+                    'change' not in coords_info._trait_notifiers['icon'] or
+                    len(coords_info._trait_notifiers['icon']['change']) == 0):
+                coords_info.observe(self._on_coords_info_icon_changed, names=['icon'])
+                coords_info.observe(self._on_coords_info_dataset_icon_changed,
+                                    names=['dataset_icon'])
+        # Remove observers when un-focusing this viewer. This can't be an else because all
+        # viewers have this triggered when any viewer is focused.
+        elif self._app.state.focus_viewer in ('', None):
+            coords_info.unobserve(None, names='icon')
+            coords_info.unobserve(None, names='dataset_icon')
 
     def _on_coords_info_icon_changed(self, change):
-        self.coords_info_has_data = bool(change['new'])
-        self.coords_info_icon = change['new']
+        if self.coords_info_has_data != bool(change['new']):
+            self.coords_info_has_data = bool(change['new'])
+        if self.coords_info_icon != change['new']:
+            self.coords_info_icon = change['new']
 
     def _on_coords_info_dataset_icon_changed(self, change):
-        self.coords_info_dataset_icon = change['new']
+        if self.coords_info_dataset_icon != change['new']:
+            self.coords_info_dataset_icon = change['new']
 
     def vue_cycle_coords_dataset(self, *args):
         coords_info = self._app.session.application._tools.get('g-coords-info')
@@ -1012,6 +1035,8 @@ class JdavizViewerWindow(TemplateMixin):
         return ViewerWindowUserApi(self, expose=['show'])
 
     def _on_viewer_removed(self, msg):
+        # subscription to ViewerRemovedMessage inherited from TemplateMixin
+        super()._on_viewer_removed(msg)
         if msg.viewer_id == self.id:
             self.viewer_destroyed = True
 
@@ -1643,6 +1668,10 @@ class JdavizTableViewer(JdavizViewerMixin, TableViewer):
       against image viewers.
     * `JdavizSpectralLineTableViewer` -- spectral line lists with a
       line-name and/or spectral-location column.
+
+    Subclasses of ``JdavizTableViewer`` can adjust ``_excluded_subset_types``
+    to exclude subsets irrelevant to their catalog kind (e.g. spatial subsets
+    in source catalog viewers).
     """
     # categories: zoom resets, zoom, pan, subset, select tools, shortcuts
     # NOTE: no active-row-select tool here -- highlighting a row only makes
@@ -1662,6 +1691,12 @@ class JdavizTableViewer(JdavizViewerMixin, TableViewer):
     # themselves to their own catalog "kind" These filter names must be
     # registered with the data-menu dataset filter registry.
     _data_menu_filter = 'is_generic_table'
+    _table_subset_draft = None
+
+    # Subset types (as returned by ``get_subset_type``) that are never added
+    # as layers to this viewer. Subclasses narrow this to the types that are
+    # not meaningful for their catalog kind.
+    _excluded_subset_types = ('spatial', 'spectral')
 
     def __init__(self, session, *args, **kwargs):
         default_tool_priority = kwargs.pop('default_tool_priority', [])
@@ -1673,6 +1708,9 @@ class JdavizTableViewer(JdavizViewerMixin, TableViewer):
             apply_filter=self.apply_filter,
             state=self.state,
         )
+        self.widget_table.jdaviz_viewer = self
+
+        self.state.add_callback('column_sync_state', self._update_column_sync_state)
 
         # enable scrolling: # https://github.com/glue-viz/glue-jupyter/pull/287
         self.widget_table.scrollable = True
@@ -1704,16 +1742,126 @@ class JdavizTableViewer(JdavizViewerMixin, TableViewer):
 
         # Build the toolbar with the correct default-tool priority
         self.initialize_toolbar(default_tool_priority=default_tool_priority)
+        self.toolbar.observe(self._on_table_subset_toolbar_changed, names=['tool_override_mode'])
+        self.hub.subscribe(self, EditSubsetMessage, handler=self._on_table_subset_target_changed)
+
+    def _prepare_table_subset(self):
+        """Capture a create/edit target before rebuilding the selection toolbars."""
+        data = self.widget_table.data
+        if data is None:
+            self._table_subset_warning('Load a table before creating a table subset.')
+            return
+        targets = self.session.edit_subset_mode.edit_subset
+        target = targets[0] if len(targets) == 1 else None
+        if targets and (target is None or not self._is_table_subset(target, data)):
+            self._table_subset_warning(
+                'Only an explicit row subset created on this table can be edited here. '
+                'Select a table subset or Create New in Subset Tools.')
+            return
+        rows = (np.flatnonzero(target.subset_state.to_mask(data)) if target is not None
+                else np.array([], dtype=int))
+        return {'target': target, 'data': data, 'rows': rows,
+                'state': target.subset_state if target is not None else None,
+                'selection': tuple(targets),
+                'title': f'Editing: {target.label}' if target is not None
+                else 'Table Subset Selection'}
+
+    @staticmethod
+    def _is_table_subset(target, data):
+        # ElementSubsetState.data is the UUID, not a Glue Data instance.
+        return (isinstance(target.subset_state, ElementSubsetState)
+                and target.subset_state.data == data.uuid)
+
+    def _table_subset_warning(self, text):
+        self.hub.broadcast(SnackbarMessage(text, color='warning', sender=self))
+
+    def _on_table_subset_target_changed(self, msg):
+        draft = self._table_subset_draft
+        selection = tuple(self.session.edit_subset_mode.edit_subset)
+        if draft is None or selection == draft['selection']:
+            return
+        draft['selection'] = selection
+        original = (() if draft['target'] is None else (draft['target'],))
+        if selection != original:
+            operation = (f'editing "{draft["target"].label}"' if draft['target'] is not None
+                         else 'creating a new subset')
+            self._table_subset_warning(
+                f'This table tool is still {operation}. The selection change was ignored '
+                'by this tool. Close and reopen it to edit the newly selected subset.')
+
+    def _on_table_subset_toolbar_changed(self, change):
+        draft = self._table_subset_draft
+        if draft is not None and change['new'] != draft['title']:
+            self._table_subset_draft = None
+            if change['new']:
+                self._table_subset_tool_open = False
+
+    def _cancel_table_subset(self, reason):
+        self._table_subset_draft = None
+        self.toolbar.restore_tools()
+        self._table_subset_warning(reason + ' Close and reopen the table subset tool to continue.')
+
+    def _apply_table_subset(self):
+        """Commit the captured table operation without changing global edit state."""
+        draft = self._table_subset_draft
+        if draft is None:
+            return
+        target, data = draft['target'], draft['data']
+        dc = self.session.data_collection
+        if data is not self.widget_table.data or data not in dc:
+            self._cancel_table_subset('The table changed; pending subset edits were discarded.')
+            return
+        if target is not None and (target not in dc.subset_groups
+                                   or not self._is_table_subset(target, data)
+                                   or target.subset_state is not draft['state']
+                                   or not np.array_equal(
+                                       np.flatnonzero(target.subset_state.to_mask(data)),
+                                       draft['rows'])):
+            self._cancel_table_subset('The subset changed; pending table edits were discarded.')
+            return
+        rows = list(self.widget_table.checked)
+        if target is None and not rows:
+            return
+        mode = self.session.edit_subset_mode.mode
+        state = ElementSubsetState(indices=rows, data=data)
+        # Clear before broadcasting the commit, so our own updates are not
+        # mistaken for an external definition or edit-target change.
+        self._table_subset_draft = None
+        if target is None:
+            target = dc.new_subset_group(subset_state=state)
+            verb = 'created'
+        else:
+            target.subset_state = state
+            verb = 'updated'
+        if mode not in (NewMode, ReplaceMode):
+            self.hub.broadcast(SnackbarMessage(
+                f'Combination modes do not apply to table subsets. "{target.label}" '
+                f'was {verb} to match the checked rows.', color='warning', sender=self))
+
+    def _update_column_sync_state(self, *args):
+        self.widget_table._update_columns()
+
+    def add_subset(self, subset, *args, **kwargs):
+        # Inspect the defining state, not the table data the subset propagated to.
+        if get_subset_type(subset.subset_state) in self._excluded_subset_types:
+            return False
+        return super().add_subset(subset, *args, **kwargs)
 
     def _on_restore_toolbar(self, msg={}):
         """Hook for subclasses to clean up viewer-specific UI state (e.g.
         selection highlight marks) when the toolbar is restored."""
-        pass
+        self._table_subset_draft = None
+        if getattr(self, '_table_subset_tool_open', False):
+            # Restoration may activate TableRowSelect, but closing a subset
+            # operation must still hide its membership checkboxes.
+            self.widget_table.selection_enabled = False
+            self._table_subset_tool_open = False
 
     def _on_viewer_removed(self, msg):
         """Hook for subclasses to clean up viewer-specific UI state if this
         table viewer is removed."""
-        pass
+        if msg.viewer_id == self.reference_id:
+            self._table_subset_draft = None
 
     def _add_or_update_column(self, column_name, data=None):
         """
@@ -1874,6 +2022,9 @@ class JdavizTableViewer(JdavizViewerMixin, TableViewer):
         observer fires before the layer is appended to self.layers.
         """
         data = change['new']
+        if (self._table_subset_draft is not None
+                and data is not self._table_subset_draft['data']):
+            self._cancel_table_subset('The table changed; pending subset edits were discarded.')
         if data is None:
             self.state.renameable_components = []
             self.state.removable_components = []
@@ -2013,6 +2164,8 @@ class JdavizSourceCatalogTableViewer(JdavizTableViewer):
                    ]
 
     _data_menu_filter = 'is_source_catalog_table'
+    # spatial subsets are meaningful for catalogs of sky/pixel positions
+    _excluded_subset_types = ('spectral',)
 
     def __init__(self, session, *args, **kwargs):
         kwargs.setdefault('default_tool_priority', ['jdaviz:table_row_select'])
@@ -2152,10 +2305,12 @@ class JdavizSourceCatalogTableViewer(JdavizTableViewer):
 
     def _on_restore_toolbar(self, msg={}):
         """Clean up checkbox state when toolbar is restored."""
+        super()._on_restore_toolbar(msg)
         self._clear_selection_marks()
 
     def _on_viewer_removed(self, msg):
         """Clean up selection marks if this table viewer is removed."""
+        super()._on_viewer_removed(msg)
         if msg.viewer_id != self.reference_id:
             return
 
@@ -2176,3 +2331,5 @@ class JdavizSpectralLineTableViewer(JdavizTableViewer):
     and for the ability to add specialized functionality in the future.
     """
     _data_menu_filter = 'is_spectral_lines_list_table'
+    # spectral subsets are meaningful for line lists with a spectral location
+    _excluded_subset_types = ('spatial',)

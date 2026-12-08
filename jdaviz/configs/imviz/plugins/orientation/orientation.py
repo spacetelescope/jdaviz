@@ -27,7 +27,7 @@ from jdaviz.core.template_mixin import (
 )
 from jdaviz.core.user_api import PluginUserApi
 from jdaviz.utils import (get_wcs_only_layer_labels, get_reference_image_data,
-                          layer_is_2d, _wcs_only_label)
+                          layer_is_2d, layer_is_2d_spectrum, _wcs_only_label)
 
 __all__ = ['Orientation']
 
@@ -82,6 +82,8 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
     plugin_markers_exist = Bool(False).tag(sync=True)
     linking_in_progress = Bool(False).tag(sync=True)
     need_clear_subsets = Bool(False).tag(sync=True)
+    show_subset_warning = Bool(False).tag(sync=True)
+    cube_is_loaded = Bool(False).tag(sync=True)
 
     # this `rotation_angle` traitlet contains the contents of
     # the orientation plugin's `Rotation angle` user input textbox,
@@ -242,6 +244,7 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
         if self.need_clear_subsets:
             setattr(self, msg.get('name'), msg.get('old'))
             self.linking_in_progress = False
+
             raise ValueError("Link type can only be changed after existing subsets "
                              f"are deleted, but {len(self._app.data_collection.subset_groups)} "
                              f"subset(s) still exist. To delete them, you can use "
@@ -289,6 +292,15 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
         for v in self._app._viewer_store.values():
             v._prev_limits = None
 
+    def vue_request_align_by(self, value):
+        if self.need_clear_subsets:
+            self.show_subset_warning = True
+        else:
+            self.align_by_selected = value
+
+    def vue_cancel_align_by(self, *args):
+        self.show_subset_warning = False
+
     def _on_subset_change(self, msg):
         self.need_clear_subsets = len(self._app.data_collection.subset_groups) > 0
 
@@ -298,6 +310,7 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
         """
         # subsets will be deleted on changing link type:
         self._app.delete_subsets()
+        self.show_subset_warning = False
 
     def vue_delete_subsets(self, *args):
         self.delete_subsets()
@@ -487,6 +500,8 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
         if all_wcs_only_layers and msg.data.meta.get(_wcs_only_label, False):
             # on adding first data layer, reset the limits:
             self.viewer.selected_obj.state.reset_limits()
+        if msg.data.ndim == 3:
+            self.cube_is_loaded = True
 
     def vue_add_orientation(self, *args, **kwargs):
         self._add_orientation(set_on_create=True, from_ui=True)
@@ -806,6 +821,9 @@ def link_image_data(app, align_by='pixels', wcs_fallback_scheme=None, wcs_fast_a
     links_list = []
     ids0 = refdata.pixel_component_ids
     ndim_range = range(2)  # We only support 2D
+    # data for which new links are created here; existing links between
+    # only unmanaged data (e.g. cubes) are preserved on a full relink
+    relinked_data = {refdata}
 
     for i, data in enumerate(app.data_collection):
 
@@ -837,6 +855,7 @@ def link_image_data(app, align_by='pixels', wcs_fallback_scheme=None, wcs_fast_a
 
                     links_list += [ComponentLink([ref_ra], cat_ra),
                                    ComponentLink([ref_dec], cat_dec)]
+                    relinked_data.add(data)
 
                     continue
 
@@ -858,6 +877,7 @@ def link_image_data(app, align_by='pixels', wcs_fallback_scheme=None, wcs_fast_a
 
                     links_list += [ComponentLink([ref_x], cat_x),
                                    ComponentLink([ref_y], cat_y)]
+                    relinked_data.add(data)
 
                     continue
 
@@ -865,7 +885,8 @@ def link_image_data(app, align_by='pixels', wcs_fallback_scheme=None, wcs_fast_a
             # 1. We are not touching any existing Subsets or Table. They keep their own links.
             # 2. We are not touching fake WCS layers in pixel linking.
             # 3. We are not touching data without WCS in WCS linking.
-            if ((not layer_is_2d(data)) or
+            # 4. We are not touching 2D spectra, which are not spatially aligned with images.
+            if ((not layer_is_2d(data)) or layer_is_2d_spectrum(data) or
                     (align_by == "pixels" and data.meta.get(_wcs_only_label)) or
                     (align_by == "wcs" and not hasattr(data.coords, 'pixel_to_world'))):
                 continue
@@ -906,12 +927,25 @@ def link_image_data(app, align_by='pixels', wcs_fallback_scheme=None, wcs_fast_a
                             f"{repr(e)}", color="warning", timeout=8000, sender=app))
                         continue
             links_list += new_links
+            relinked_data.add(data)
 
     if len(links_list) > 0:
         with app.data_collection.delay_link_manager_update():
             if len(data_already_linked):
                 app.data_collection.add_link(links_list)  # Add to existing
             else:
+                # set_links replaces all links in the data collection, so
+                # existing links between data not managed here (e.g. a cube
+                # and its uncertainty or extracted spectrum) must be
+                # preserved explicitly to avoid disconnecting them
+                for link in app.data_collection.external_links:
+                    if hasattr(link, 'data1'):  # LinkCollection (LinkSame, WCSLink, ...)
+                        link_data = {link.data1, link.data2}
+                    else:  # plain ComponentLink
+                        link_data = ({cid.parent for cid in link.get_from_ids()} |
+                                     {link.get_to_id().parent})
+                    if not (link_data & relinked_data):
+                        links_list.append(link)
                 app.data_collection.set_links(links_list)  # Redo all links
 
         app.hub.broadcast(SnackbarMessage(

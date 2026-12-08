@@ -6,16 +6,18 @@ import pytest
 from astropy import units as u
 from astropy.coordinates import SkyCoord
 from astropy.nddata import NDData
+from astropy.table import Table
 from astropy.tests.helper import assert_quantity_allclose
 from glue.core.edit_subset_mode import ReplaceMode, NewMode
-from glue.core.roi import EllipticalROI, CircularROI, CircularAnnulusROI, RectangularROI
+from glue.core.roi import EllipticalROI, CircularROI, CircularAnnulusROI, RectangularROI, XRangeROI
 from numpy.testing import assert_allclose
 from regions import (CircleAnnulusPixelRegion, CirclePixelRegion,
                      CircleSkyRegion, CompoundPixelRegion, CompoundSkyRegion,
-                     PixCoord)
+                     PixCoord, RectanglePixelRegion)
 from specutils import SpectralRegion
 
 from jdaviz.configs.default.plugins.subset_tools import utils
+from jdaviz.core.custom_regions import RangeRegion
 from jdaviz.core.region_translators import regions2roi
 
 
@@ -36,11 +38,57 @@ def test_plugin(specviz_helper, spectrum1d):
     po.line_color = 'green'
 
 
+def test_recenter_dataset_excludes_catalogs(imviz_helper, image_2d_wcs):
+    """
+    Datasets loaded through the catalog loaders (Source/Spectral Lines/Generic
+    Catalog) are not images and should not appear as recentering targets.
+    """
+    data = NDData(np.ones((128, 128)), wcs=image_2d_wcs)
+    imviz_helper.load(data)
+
+    catalog = Table({'col1': ['A', 'B'], 'col2': [1, 2]})
+    imviz_helper.load(catalog, col_other=['col1', 'col2'], format='Generic Catalog')
+
+    plg = imviz_helper.plugins['Subset Tools']
+    assert 'Generic Catalog' not in plg.recenter_dataset.choices
+    assert 'Image[DATA]' in plg.recenter_dataset.choices
+
+
 def test_subset_definition_with_composite_subset(cubeviz_helper, spectrum1d_cube):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         cubeviz_helper.load_data(spectrum1d_cube)
     cubeviz_helper._app.get_tray_item_from_name('g-subset-tools')
+
+
+def test_subset_pixels_label_omitted_for_scatter(deconfigged_helper, sky_coord_only_source_catalog):
+    """
+    "(pixels)" should not be appended to ROI subset attribute names for subsets
+    applied in a Scatter viewer (e.g. on a catalog), since scatter axes are not
+    necessarily in pixel units.
+    """
+    deconfigged_helper.load(sky_coord_only_source_catalog,
+                            format='Source Catalog',
+                            data_label='my_catalog')
+
+    create_scatter_viewer = deconfigged_helper.new_viewers['Scatter']
+    create_scatter_viewer.dataset = 'my_catalog'
+    create_scatter_viewer()
+
+    plot_opts = deconfigged_helper.plugins['Plot Options']
+    plot_opts.viewer = 'Scatter'
+    plot_opts.xatt = 'ra'
+    plot_opts.yatt = 'dec'
+
+    viewer_scatter = deconfigged_helper.viewers['Scatter']
+    viewer_scatter._obj.glue_viewer.apply_roi(
+        RectangularROI(xmin=330, xmax=340, ymin=-25, ymax=-15))
+
+    plg = deconfigged_helper.plugins['Subset Tools']
+    plg.subset = 'Subset 1'
+    names = [d['name'] for d in plg._obj.subset_definitions[0]]
+    assert 'Xmin' in names
+    assert 'Xmin (pixels)' not in names
 
 
 circle_subset_info = {'xc': {'pixel_name': 'X Center (pixels)', 'wcs_name':
@@ -91,6 +139,25 @@ rectangular_subset_info = {'xmin': {'pixel_name': 'Xmin (pixels)', 'wcs_name':
                            'ymax': {'pixel_name': 'Ymax (pixels)', 'wcs_name':
                                     'Dec max (degrees)', 'initial_value': 5.,
                                     'final_value': 6.}}
+
+
+def test_subset_visibility_on_wcs_layer(deconfigged_helper, image_2d_wcs):
+
+    arr = np.ones((10, 10))
+    ndd = NDData(arr, wcs=image_2d_wcs)
+    deconfigged_helper.load(ndd, format='Image', data_label='dataset1')
+
+    # Swap to WCS linking and load data
+    deconfigged_helper.plugins['Orientation'].align_by = 'WCS'
+    deconfigged_helper.plugins['Subset Tools'].import_region(CircularROI(5, 5, 5))
+
+    # Create new viewer
+    deconfigged_helper.new_viewers['Image']()
+
+    iv = deconfigged_helper.viewers['Image']._obj.glue_viewer
+    for layer in iv.layers:
+        if '_WCS_ONLY' in layer.layer.data.meta and layer.layer.data.meta['_WCS_ONLY']:
+            assert layer.visible is False
 
 
 @pytest.mark.parametrize("roi_class, subset_info", [(CircularROI, circle_subset_info),
@@ -337,7 +404,7 @@ def test_get_regions(cubeviz_helper, spectrum1d_cube, imviz_helper):
     # test errors
     with pytest.raises(ValueError, match='No spectral subsets in imviz.'):
         imviz_helper.plugins['Subset Tools'].get_regions('spectral')
-    with pytest.raises(ValueError, match="`region_type` must be 'spectral', 'spatial', or None for any."):  # noqa E501
+    with pytest.raises(ValueError, match="`region_type` must be 'spectral', 'spatial', 'other', or None for any."):  # noqa E501
         plg.get_regions(region_type='fail')
     with pytest.raises(ValueError, match='Unable to retrieve SkyRegion objects for spectral subsets'):  # noqa E501
         plg.get_regions(region_type='spectral', wrt_data='3D Spectrum [FLUX]')
@@ -484,6 +551,63 @@ def test_get_regions_composite_pixel_linked(imviz_helper, image_2d_wcs):
 
     with pytest.raises(ValueError, match='fake is not data in '):
         st.get_regions(wrt_data='fake')
+
+
+def test_import_region_scatter(deconfigged_helper):
+    catalog = Table({'x': [0.1, 0.32, 0.8], 'y': [8.0, 11.6, 15.0]})
+    deconfigged_helper.load(catalog, format='Generic Catalog', data_label='my_catalog',
+                            col_other=['x', 'y'])
+
+    po = deconfigged_helper.plugins['Plot Options']
+    po.viewer = 'Scatter'
+    po.xatt = 'x'
+    po.yatt = 'y'
+
+    reg = RectanglePixelRegion(center=PixCoord(0.32, 11.6), width=1, height=6.5)
+    plg = deconfigged_helper.plugins['Subset Tools']
+    plg.import_region(reg)
+    regions = plg.get_regions('other')
+
+    assert list(regions) == ['Subset 1']
+    assert regions['Subset 1'] == reg
+    subset = deconfigged_helper._app.data_collection['my_catalog'].subsets[0]
+    assert np.array_equal(subset.to_mask(), [False, True, False])
+
+
+def test_get_regions_scatter_with_image(deconfigged_helper, image_2d_wcs,
+                                        sky_coord_only_source_catalog):
+    # load an image
+    image_data = NDData(np.ones((10, 10)), wcs=image_2d_wcs)
+    deconfigged_helper.load(image_data, format='Image', data_label='image')
+
+    # change app to WCS linking
+    deconfigged_helper.plugins['Orientation'].align_by = 'WCS'
+
+    # load the catalog
+    deconfigged_helper.load(sky_coord_only_source_catalog,
+                            format='Source Catalog',
+                            data_label='my_catalog')
+
+    # create a scatter viewer
+    create_scatter_viewer = deconfigged_helper.new_viewers['Scatter']
+    create_scatter_viewer.dataset = 'my_catalog'
+    create_scatter_viewer()
+
+    plot_opts = deconfigged_helper.plugins['Plot Options']
+    plot_opts.viewer = 'Scatter'
+    plot_opts.xatt = 'ra'
+    plot_opts.yatt = 'dec'
+
+    viewer_scatter = deconfigged_helper.viewers['Scatter']
+    viewer_scatter._obj.glue_viewer.apply_roi(XRangeROI(12.0, 14.0))
+
+    # get region from scatter viewer
+    regions = deconfigged_helper.plugins['Subset Tools'].get_regions()
+
+    out_reg = regions['Subset 1']
+    assert isinstance(out_reg, RangeRegion)
+    assert out_reg.lower == 12.0
+    assert out_reg.upper == 14.0
 
 
 def test_get_composite_sky_region_remove(imviz_helper, image_2d_wcs):
@@ -657,3 +781,78 @@ def test_data_menu_subset_delete(cubeviz_helper, spectrum1d_cube):
     assert (len(cubeviz_helper.viewers['spectrum-viewer'].data_menu.layer.choices) ==
             expected_dm_layer_len)
     assert dm.layer not in cubeviz_helper.viewers['spectrum-viewer'].data_menu.data_labels_loaded
+
+
+def test_import_region_with_units(cubeviz_helper, spectrum1d_cube):
+    cubeviz_helper.load_data(spectrum1d_cube)
+    plg = cubeviz_helper.plugins['Subset Tools']
+
+    # import a spectral region with units of microns
+    spec_region_um = SpectralRegion(5.75 * u.um, 6.05 * u.um)
+    plg.import_region(spec_region_um, subset_label='um subset')
+
+    # import a spectral region with units of nanometers
+    spec_region_nm = SpectralRegion(575 * u.nm, 605 * u.nm)
+    plg.import_region(spec_region_nm, subset_label='nm subset')
+
+    subsets = cubeviz_helper._app.get_subsets()
+    assert len(subsets) == 2
+    assert subsets['um subset'].lower == 5.75e-06 * u.m
+    assert subsets['um subset'].upper == 6.05e-06 * u.m
+    assert subsets['nm subset'].lower == 575e-09 * u.m
+    assert subsets['nm subset'].upper == 605e-09 * u.m
+
+
+@pytest.mark.parametrize(
+    ("jupyter_image", "n_regions", "max_num_regions", "expected_count"),
+    [
+        ("registry.example/RomanNexus:2026.2", 6, None, 6),
+        ("registry.example/RomanNexus:2026.2", 5, None, 5),
+        ("registry.example/RomanNexus:2026.2", 4, None, None),
+        ("registry.example/RomanNexus:2026.2", 6, 4, None),
+        ("registry.example/jupyter:latest", 6, None, None),
+        (None, 6, None, None),
+    ],
+)
+def test_warning_message_on_rrn(deconfigged_helper, image_2d_wcs, monkeypatch,
+                                jupyter_image, n_regions, max_num_regions, expected_count):
+    """Warn for imports of five or more regions only in a Roman Research Nexus environment."""
+    if jupyter_image is None:
+        monkeypatch.delenv("JUPYTER_IMAGE", raising=False)
+    else:
+        monkeypatch.setenv("JUPYTER_IMAGE", jupyter_image)
+
+    arr = np.ones((10, 10))
+    ndd = NDData(arr, wcs=image_2d_wcs)
+    deconfigged_helper.load(ndd, format='Image')
+
+    ra_dec = np.array([
+        (201.70022355, -47.47149884),
+        (201.70063553, -47.47077343),
+        (201.70112562, -47.4714947),
+        (201.69904576, -47.47153201),
+        (201.70102296, -47.47013743),
+        (201.69896, -47.47052)])
+    coords = SkyCoord(*ra_dec.T, unit='deg')
+
+    aperture_radius = 0.3 * u.arcsec
+    apertures = [CircleSkyRegion(coord, radius=aperture_radius) for coord in coords]
+
+    tools = deconfigged_helper.plugins["Subset Tools"]
+    logger = deconfigged_helper.plugins["Logger"]
+
+    start = len(logger.history)
+    tools.import_region(apertures[:n_regions], max_num_regions=max_num_regions)
+
+    slowdown_messages = [
+        (msg["color"], msg["text"])
+        for msg in logger.history[start:]
+        if "may significantly slow down" in msg["text"]
+    ]
+    if expected_count is None:
+        assert slowdown_messages == []
+    else:
+        assert slowdown_messages == [
+            ("warning", f"Loading {expected_count} regions in one call may significantly "
+                        "slow down Jdaviz.")
+        ]

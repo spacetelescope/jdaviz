@@ -1,8 +1,60 @@
-5.1 (unreleased)
+5.2 (unreleased)
 ================
 
 New Features
 ------------
+
+- Allow pulling coordinates from metadata for astroquery and VO search. [#4571]
+
+Mosviz
+^^^^^^
+
+API Changes
+-----------
+
+Mosviz
+^^^^^^
+
+Bug Fixes
+---------
+
+Mosviz
+^^^^^^
+
+Other Changes and Additions
+---------------------------
+
+5.1.1 (unreleased)
+==================
+
+Bug Fixes
+---------
+- Fix checkmark behaviour in bits filter menu in Data Quality plugin UI. [#4584]
+
+- Improves layout of "about" menu. [#4564, #4572, #4578]
+
+- Fix a divide by zero error when there is only one flag in the DQ extension. [#4565]
+
+- Skip installing ``PySide6`` on Python 3.15+, where it breaks lazy imports, and
+  improve the error message for ``jdaviz --browser qt`` when Qt is unavailable. [#4574]
+
+- Fix the xatt/yatt choices for creating a scatter viewer to be the common columns across
+  all selected datasets. [#4562]
+
+- Bail out early for invalid inputs in the ramp importer to avoid time-consuming
+  operations for large tables. [#4570]
+
+- Fix a UI problem that prevented the Line Lists plugin from rendering in some contexts. [#4585]
+
+Mosviz
+^^^^^^
+
+5.1 (2026-11-18)
+================
+
+New Features
+------------
+- Exposed Line Analysis table and updated relevant API hints. [#4478]
 
 - Data menu/legend overflow: more data label icons are now shown and two or more icons must be
   present beyond the overflow limit before the overflow icon will appear. [#4160]
@@ -43,7 +95,7 @@ New Features
 - Show basic table subset information in the Subset Tools plugin. [#4266]
 
 - Implement a "focus mode" that shows a simplified view of a single viewer.  Focus mode can
-  be toggled on/off from the viewer toolbar or via the API. [#4242]
+  be toggled on/off from the viewer toolbar or via the API. [#4242, #4470]
 
 - Parenting now includes a 'None' option to allow multi-extension FITS to be loaded as separate data entries. [#4248]
 
@@ -60,10 +112,6 @@ New Features
 
 - Improvements to spectral axis unit conversion logic to support workflows and
   avoid errors in mixed unit viewers in deconfigged. [#4292]
-
-- Add Line List Database loader. [#4305, #4314, #4319]
-
-- Add consolidated emission line list and ability to query database in API. [#4314]
 
 - Table viewer "active row" selection to control data visible in other viewers. [#4279, #4322, #4350, #4397]
 
@@ -88,12 +136,8 @@ New Features
 
 - Change appearance of the overwrite warning overlay shown in the export plugin. [#4338]
 
-- Add consolidated emission line list and ability to query database in API. [#4314, 4330]
-
 - Improvements to flux / surface brightness unit conversion logic to support
   workflows and avoid errors in mixed unit viewers in deconfigged. [#4336]
-
-- Importers can now support multiple targets when filtering format options based on target. [#4345]
 
 - Fix table selection color in dark mode, rename "Remove from app" to "Delete from app", and allow line profile to use upper or lower case "L". [#4348]
 
@@ -114,43 +158,58 @@ New Features
 
 - Fix issue where catalog datasets could not be deleted from scatter viewers when aligned by WCS. [#4389]
 
-- Some modifications to spectral lines loader and table, including disabling
-  deletion of line name / rest wavelengths columns assigned by the loader, removing
-  the selection of line medium in loader, and adding line name to table by
-  default. [#4386]
-
 - Refactoring and some renaming of table viewer classes and catalog loaders.
   The 'Source Catalog Table' viewer is now specialized for catalogs
-  with RA/Dec or X/Y position columns. The 'Spectral Line Table' viewer is now
-  specialized for spectral line lists with a line-name and/or spectral-location
-  column.  The existing 'Table' viewer class is now the base table viewer for
-  generic tabular data without columns with special roles. There are now three
-  tabular data loaders - 'Generic Catalog' for generic tabular data,
+  with RA/Dec or X/Y position columns. The existing 'Table' viewer class is now the base table viewer for
+  generic tabular data without columns with special roles. There are now two
+  tabular data loaders - 'Generic Catalog' for generic tabular data and
   'Source Catalog' (formerly 'Catalog') for catalogs with RA/Dec or X/Y position
-  columns, and 'Spectral Line' for spectral line lists with a line-name and/or
-  spectral-location column. [#4401]
+  columns. [#4401]
 
 - Logger is accessible in UI before data is loaded. [#4403]
 
 - Format choices are now sorted so that the most likely format is at the top of the list
-  and selected by default. [#4402]
+  and selected by default. Catalog versus image/spectrum format ranking is based on the presence of
+  expected catalog keywords compared with the dimensions of the input data. [#4402, #4505]
 
 - Improve logic in unit conversion plugin to prevent stale or incompatible unit
   selections when data is removed from viewers. [#4423]
 
 - Add update feature to standalone app to allow users to click to see if update is available. [#4400]
 
-Mosviz
-^^^^^^
+- Add restriction to Source Catalog loader that either an ra/dec pair or an x/y
+  pair must be selected for import. [#4435]
 
-API Changes
------------
+- Allow loading all tabular data types from FITS table extensions. [#4443]
 
-Mosviz
-^^^^^^
+- Filter out any tabular data from the 'recenter' button dropdown in the subset
+  tools plugin, and remove the 'pixel' unit from scatter coordinates until unit
+  support is implemented. [#4462]
+
+- Snackbar messages shown during load are now instead shown as banners
+  and the popup delayed until after load is complete. [#4438]
+
+- Improve logic for incrementing default data-labels when extensions are also appended. [#4503]
+
+- Render the out-of-bounds regions of image layers as transparent. [#4536]
+
+- Add support for importing subsets on scatter viewers. [#4517]
+
+- Improved behavior for creating/editing subsets in table viewers. [#4488]
+
+- Snackbar message warns users of a slowdown in performance when attempting to load N>=5 subsets
+  in one API call on the Roman Research Nexus. [#4556]
+
+- Prevent spatial subsets and spectral subsets from entering table viewer(s)
+  data menu. Spatial subsets are only shown in Source Catalog Table viewers,
+  and spectral subsets are only shown in Spectral Line Table viewers. [#4489]
 
 Bug Fixes
 ---------
+
+- Unit Conversion plugin now responds to viewers being removed. [#4480]
+
+- 2D spectrum viewer now refreshes its cached spectral axis whenever data is added or removed. [#4480]
 
 - HST products (as defined by ``OBSTYPE``) are now correctly identified as being
   either images or 2D spectra. [#4217]
@@ -165,17 +224,30 @@ Bug Fixes
 
 - Fix error when typing while renaming data or subset. [#4359]
 
+- Fix handling of units to load HLSP JADES DR4 spectra x1D/S2D files. [#4477]
 
+- Refactoring of some of the unit conversion logic in aperture photometry, in
+  particular handling of mixed-unit datasets and display unit conversions. [#4483, #4496]
 
-Mosviz
-^^^^^^
+- Fix issue with mouseover units when lined 1D spectrum viewer is empty. [#4526]
+
+- Fix units error when importing a SpectralRegion with units different from the display units of the reference data. [#4527]
+
+- Prevent reparenting subset when there is no remaining valid data [#4538]
+
+- 1D Spectrum files with multiple extensions of the same type (e.g. multiple S1D extensions) now
+  have their default data labels incremented to avoid silent overwrites. [#4540]
+
+- Skip marker layers when resetting Unit Conversion units. [#4501]
 
 Other Changes and Additions
 ---------------------------
 
+- Improve subset warning behavior when changing alignment options in the Orientation plugin. [#4454]
+
 - Speed up product table loading in the astroquery loader by using server-side
   pagination in the UI and fetching product lists in a background thread so the
-  app remains responsive. [#4131]
+  app remains responsive. [#4131, #4557]
 
 - Footprint selection in loaders now defaults to skewer mode. [#4186]
 
@@ -190,7 +262,65 @@ Other Changes and Additions
 - Changing visible columns in the table viewer has been moved from the Plot Options
   plugin to a tool in the table viewer toolbar (with deprecation). [#4382]
 
-5.0.5 (unreleased)
+- Added splash screen and changed loading screens for standalone application [#4495]
+
+- Removed the concept of target viewer type from loaders. [#4514]
+
+- Added a warning when attempting to zoom to data that is extremely separated on the
+  sky from the reference data (>100 degrees or so), as zooming will fail in these
+  cases. [#4542]
+
+5.0.6 (2026-11-18)
+==================
+
+Bug Fixes
+---------
+
+- Fix using ``get_regions`` when a subset is defined on scatter data. [#4433, #4510]
+
+- Fix layer selector references when renaming viewers. [#4458]
+
+- Max-pin glue-jupyter and vue to specific versions to ensure compatibility before
+  vue3 compatible glue-jupyter release. [#4463]
+
+- Fix rare traceback when passing ``height`` keyword to ``jdaviz.show()``. [#4464]
+
+- Fix bug when creating a subset on an image viewer when there is a cube loaded
+  by preventing those subsets from appearing in the cube viewer.. [#4490]
+
+- Fix spectrum auto-extraction and other errors when creating a subset on a cube viewer
+  while aligned by WCS, including broken links between a cube and its uncertainty cube
+  after relinking. [#4490]
+
+- Fix a bug in unit conversion when there are multiple spectrum viewers and
+  the first has no loaded data. [#4491]
+
+- Added backup source name resolution servers and increased timeouts for astroquery
+  search to address upstream server issues. [#4498]
+
+- Fix error when deleting all viewers after loading a 3D spectral cube. [#4500]
+
+- Refactoring of some of the unit conversion logic in aperture photometry, in
+  particular handling of mixed-unit datasets and display unit conversions. [#4496]
+
+- Prevent cube and 2D-spectrum viewers from inheriting WCS linking intended for
+  image viewers. [#4497]
+
+- Fixed invisible WCS-only orientation layer becoming visible in subsets when a new
+  image viewer is created. [#4511]
+
+- Fix using a 3D spectrum viewer as the coordinate source for astroquery search
+  target in the astroquery loader. [#4512]
+
+- Fix Data Quality plugin visibility when a cube with DQ is loaded after other data. [#4532]
+
+- Fix bug where spectral subsets would appear in image viewers when the 2d spectrum viewer
+  has units of pixels. [#4507]
+
+- Fix bug when attempting to perform aperture photometry on a cube when a WCS aligned image
+  is also present. [#4529]
+
+5.0.5 (2026-10-16)
 ==================
 
 Bug Fixes
@@ -203,7 +333,6 @@ Bug Fixes
 - Fix viewer container width. [#4424, #4430]
 
 - Fixed AttributeError: 'NoneType' object has no attribute 'height' by ensuring figure_widget has an assigned layout. [#4429]
-
 
 - Fix an IO error when loading another data type after loading a 1D spectrum. [#4428]
 

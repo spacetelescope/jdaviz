@@ -40,8 +40,10 @@ from jdaviz.core.user_api import PluginUserApi
 from jdaviz.core.helpers import _next_subset_num
 from jdaviz.utils import (MultiMaskSubsetState, _chain_regions, data_has_valid_wcs,
                           _get_celestial_wcs)
+from jdaviz.core.unit_conversion_utils import spectral_unit_conversion
 
 from jdaviz.configs.default.plugins.subset_tools import utils
+from jdaviz.configs.default.plugins.viewers import ScatterViewer
 
 
 __all__ = ['SubsetTools']
@@ -102,6 +104,8 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
     * :meth:`delete_subset`
     """
     template_file = __file__, "subset_tools.vue"
+    loaders_restrict_to_formats = ['Subset']
+
     select = List([]).tag(sync=True)
     subset_select_mode = Unicode().tag(sync=True)
     subset_edit_value = Any().tag(sync=True)
@@ -171,6 +175,7 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
         self.components = {
             'g-subset-mode': SelectionModeMenu(session=self.session)
         }
+        self.components['g-subset-mode'].main.variant = 'text'
 
         self.session.hub.subscribe(self, EditSubsetMessage,
                                    handler=self._sync_selected_from_state)
@@ -204,6 +209,9 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
         self.recenter_dataset = DatasetSelect(self, 'recenter_dataset_items',
                                               'recenter_dataset_selected',
                                               multiselect=None)
+        # catalogs loaded through the catalog loaders are not images/cubes and
+        # cannot be used for recentering subsets
+        self.recenter_dataset.add_filter('not_catalog')
 
         self.combination_mode = SelectPluginComponent(self,
                                                       items='combination_mode_items',
@@ -229,8 +237,7 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
         return PluginUserApi(self, expose)
 
     def get_regions(self, region_type=None, list_of_subset_labels=None,
-                    use_display_units=False, return_sky_region=None,
-                    wrt_data=None):
+                    use_display_units=False, wrt_data=None):
         """
         Return spatial and/or spectral subsets of ``region_type`` (spatial or
         spectral, default both) as ``regions`` or ``SpectralRegions`` objects,
@@ -241,8 +248,9 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
         region_type : str or None, optional
             Specifies the type of subsets to retrieve. Options are ``spatial``
             to retrieve only spatial subsets, ``spectral`` to retrieve only
-            spectral subsets or ``None`` (default) to retrieve both spatial
-            and spectral subsets, when relevant to the current configuration.
+            spectral subsets, ``other`` to retrieve only non-spatial, non-spectral
+            subsets (e.g., from scatter viewers), or ``None`` (default) to retrieve
+            all types of subsets, when relevant to the current configuration.
 
         list_of_subset_labels : list of str or None, optional
             If specified, only subsets matching these labels will be included.
@@ -256,13 +264,13 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
 
         wrt_data : str  or None
             Only applicable for spatial subsets, an error will be raised when ''region_type''
-            equals 'spectral'. Otherwise, spectral subsets will not be impacted when called.
-            Controls return type of ``PixelRegion`` / ``SkyRegion``. To return a spatial
-            subset in opposition with the current link type (e.g return ``PixelRegion``
-            when WCS linked, ``SkyRegion`` when pixel linked), ``wrt_data`` can be set to
-            the data label of the dataset whose WCS should be used for this transformation.
-            The default behavior (None) will return Pixel/Sky region based on app link type
-            (Sky for Cubeviz), using the WCS of the subset's parent dataset (i.e the data
+            equals 'spectral' or 'other'. Otherwise, spectral and other subsets will not
+            be impacted when called. Controls return type of ``PixelRegion`` / ``SkyRegion``.
+            To return a spatial subset in opposition with the current link type (e.g return
+            ``PixelRegion`` when WCS linked, ``SkyRegion`` when pixel linked), ``wrt_data`` can
+            be set to the data label of the dataset whose WCS should be used for this
+            transformation. The default behavior (None) will return Pixel/Sky region based on app
+            link type (Sky for Cubeviz), using the WCS of the subset's parent dataset (i.e the data
             layer the subset was created on).
 
         Returns
@@ -309,8 +317,9 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
 
         if region_type is not None:
             region_type = region_type.lower()
-            if region_type not in ['spectral', 'spatial']:
-                raise ValueError("`region_type` must be 'spectral', 'spatial', or None for any.")
+            if region_type not in ['spectral', 'spatial', 'other']:
+                raise ValueError("`region_type` must be 'spectral', 'spatial', 'other',"
+                                 " or None for any.")
             elif region_type == 'spectral' and wrt_data:
                 raise ValueError('Unable to retrieve SkyRegion objects for spectral subsets')
             if ((self.config == 'imviz' and region_type == 'spectral') or
@@ -320,7 +329,7 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
 
         else:  # determine subset return type(s) by config, if not specified
             region_type = {'imviz': ['spatial'],
-                           'specviz': ['spectral']}.get(self.config, ['spatial', 'spectral'])
+                           'specviz': ['spectral']}.get(self.config, None)
 
         if isinstance(wrt_data, str) and wrt_data not in self.data_collection:
             raise ValueError(f'{wrt_data} is not data in {self.data_collection}')
@@ -331,17 +340,6 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
             reg_type = 'sky_region'
         else:
             reg_type = 'region'
-
-        # TODO: remove after deprecation period
-        # Temporarily allow return_sky_region to function as before if wrt_data
-        # is not set.
-        if return_sky_region is not None and wrt_data:
-            raise ValueError('return_sky_region no longer used, use wrt_data instead')
-        elif return_sky_region is not None:
-            wrt_data = self._app.data_collection[0].label
-            warnings.warn(f'return_sky_region no longer used, use wrt_data instead. '
-                          f'Defaulting to {wrt_data} for the wrt_data kwarg')
-            reg_type = 'sky_region' if return_sky_region else 'region'
 
         # first get ALL subsets of specified spatial/spectral type(s)
         subsets = self._app.get_subsets(spectral_only=region_type == ['spectral'],
@@ -360,9 +358,21 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
                 ss = subsets[subset_label]
                 if isinstance(ss, SpectralRegion):
                     regions[subset_label] = ss
+                elif ss is None:
+                    failed_regs.add(subset_label)
+                    continue
                 else:
-                    reg = _chain_regions([x[reg_type] for x in ss],
-                                         [x['glue_state'] for x in ss])
+                    # TODO: Consider making this more specific or a case in the next level up
+                    if (region_type is None or 'other' in region_type) and ss[0][reg_type] is None:
+                        # This happens for a scatter viewer subset when an image with WCS
+                        # is loaded in another viewer, since reg_type will be sky_region
+                        reg = _chain_regions([x['region'] for x in ss],
+                                             [x['glue_state'] for x in ss])
+                    else:
+                        # Handle the real spatial subset case
+                        reg = _chain_regions([x[reg_type] for x in ss],
+                                             [x['glue_state'] for x in ss])
+
                     if reg is None:
                         failed_regs.add(subset_label)
                     else:
@@ -524,6 +534,10 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
                     "value": subset_state.xatt.parent.label,
                     "orig": subset_state.xatt.parent.label})
 
+                # TODO: "pixels" doesnt apply to scatter plots until units for
+                # scatter viewers are implemented. Only append it for image-like data
+                pixel_suffix = " (pixels)" if len(subset_state.xatt.parent.shape) == 2 else ""
+
                 sky_region = spec['sky_region']
                 if self.display_sky_coordinates and (sky_region is not None):
                     subset_definition += utils._sky_region_to_subset_def(sky_region)
@@ -533,11 +547,11 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
                         x, y = subset_state.roi.center()
                         r = subset_state.roi.radius
                         subset_definition += [
-                            {"name": "X Center (pixels)", "att": "xc",
+                            {"name": f"X Center{pixel_suffix}", "att": "xc",
                              "value": x, "orig": x},
-                            {"name": "Y Center (pixels)", "att": "yc",
+                            {"name": f"Y Center{pixel_suffix}", "att": "yc",
                              "value": y, "orig": y},
-                            {"name": "Radius (pixels)", "att": "radius",
+                            {"name": f"Radius{pixel_suffix}", "att": "radius",
                              "value": r, "orig": r}]
 
                     elif isinstance(subset_state.roi, RectangularROI):
@@ -545,7 +559,7 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
                             real_att = att.lower()
                             val = getattr(subset_state.roi, real_att)
                             subset_definition.append(
-                                {"name": att + " (pixels)", "att": real_att,
+                                {"name": att + pixel_suffix, "att": real_att,
                                  "value": val, "orig": val})
 
                         theta = np.around(np.degrees(subset_state.roi.theta),
@@ -561,13 +575,13 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
                                           decimals=_around_decimals)
 
                         subset_definition += [
-                            {"name": "X Center (pixels)", "att": "xc",
+                            {"name": f"X Center{pixel_suffix}", "att": "xc",
                              "value": xc, "orig": xc},
-                            {"name": "Y Center (pixels)", "att": "yc",
+                            {"name": f"Y Center{pixel_suffix}", "att": "yc",
                              "value": yc, "orig": yc},
-                            {"name": "X Radius (pixels)", "att": "radius_x",
+                            {"name": f"X Radius{pixel_suffix}", "att": "radius_x",
                              "value": rx, "orig": rx},
-                            {"name": "Y Radius (pixels)", "att": "radius_y",
+                            {"name": f"Y Radius{pixel_suffix}", "att": "radius_y",
                              "value": ry, "orig": ry},
                             {"name": "Angle", "att": "theta",
                              "value": theta, "orig": theta}]
@@ -576,14 +590,14 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
                         xc, yc = subset_state.roi.center()
                         inner_r = subset_state.roi.inner_radius
                         outer_r = subset_state.roi.outer_radius
-                        subset_definition += [{"name": "X Center (pixels)",
+                        subset_definition += [{"name": f"X Center{pixel_suffix}",
                                                "att": "xc", "value": xc, "orig": xc},
-                                              {"name": "Y Center (pixels)",
+                                              {"name": f"Y Center{pixel_suffix}",
                                                "att": "yc", "value": yc, "orig": yc},
-                                              {"name": "Inner Radius (pixels)",
+                                              {"name": f"Inner Radius{pixel_suffix}",
                                                "att": "inner_radius",
                                                "value": inner_r, "orig": inner_r},
-                                              {"name": "Outer Radius (pixels)",
+                                              {"name": f"Outer Radius{pixel_suffix}",
                                                "att": "outer_radius",
                                                "value": outer_r, "orig": outer_r}]
 
@@ -1159,6 +1173,10 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
         """
         Method for creating subsets from regions or region files.
 
+        For scatter viewers, use pixel regions with coordinates in the viewer's
+        axis values. These coordinates are not converted using image WCS,
+        even when the app is WCS-linked.
+
         Parameters
         ----------
         region : region, list of region objects, or str
@@ -1371,6 +1389,16 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
                     # self.app.session.edit_subset_mode.edit_subset = None
                     self.subset.selected = self.subset.default_text
 
+                n_requested = len(regions)
+                if max_num_regions is not None:
+                    n_requested = min(n_requested, max_num_regions)
+
+                on_rrn = 'roman' in os.environ.get('JUPYTER_IMAGE', '').lower()
+                if n_requested >= 5 and on_rrn is True:
+                    self._app.hub.broadcast(SnackbarMessage(
+                        f"Loading {n_requested} regions in one call may significantly slow down Jdaviz.", # noqa
+                        color="warning", timeout=8000, sender=self.app))
+
                 label_index = 0
                 for index, region in enumerate(regions):
                     # Set combination mode for how region will be applied to current subset
@@ -1399,7 +1427,8 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
                                             RectangularAperture, CircularAnnulus,
                                             CirclePixelRegion, EllipsePixelRegion,
                                             RectanglePixelRegion, CircleAnnulusPixelRegion))
-                            and self._app._align_by == 'wcs'):
+                            and self._app._align_by == 'wcs'
+                            and not isinstance(viewer, ScatterViewer)):
                         if has_wcs:
                             wcs = data.coords
                             if getattr(wcs, 'world_n_dim', None) == 3:
@@ -1444,11 +1473,18 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
                         viewer.apply_roi(region)
 
                     elif isinstance(region, SpectralRegion):
-                        # Use viewer_name if provided in kwarg, otherwise use
-                        # default spectrum viewer name
-                        range_viewer = self.app.get_viewer(viewer_parameter) if viewer_parameter else self.spectrum_viewer  # noqa
-                        s = RangeSubsetState(lo=region.lower.value, hi=region.upper.value,
-                                             att=range_viewer.state.x_att)
+                        range_viewer = self.app.get_viewer(viewer_parameter) \
+                            if viewer_parameter else self.spectrum_viewer
+                        x_att = range_viewer.state.x_att
+                        base_units = range_viewer.state.reference_data.get_component(x_att).units
+
+                        # convert the input region to the base units
+                        region_lower = spectral_unit_conversion(region.lower.value,
+                                                                region.lower.unit, base_units)
+                        region_upper = spectral_unit_conversion(region.upper.value,
+                                                                region.upper.unit, base_units)
+                        s = RangeSubsetState(lo=region_lower, hi=region_upper, att=x_att)
+
                         range_viewer.apply_subset_state(s)
 
                     # Last resort: Masked Subset that is static (if data is not a cube)

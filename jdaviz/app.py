@@ -40,11 +40,11 @@ from specutils.utils.wcs_utils import SpectralGWCS
 from jdaviz import __version__
 from jdaviz import style_registry
 from jdaviz.core.config import read_configuration, get_configuration
+from jdaviz.core.custom_regions import RangeRegion
 from jdaviz.core.events import (LoadDataMessage, NewViewerMessage, AddDataMessage,
                                 DataRenamedMessage, SnackbarMessage, RemoveDataMessage,
-                                SubsetRenameMessage, AddDataToViewerMessage,
-                                RemoveDataFromViewerMessage, ViewerAddedMessage,
-                                ViewerRemovedMessage, ViewerRenamedMessage, ChangeRefDataMessage,
+                                SubsetRenameMessage, ViewerAddedMessage, ViewerRemovedMessage,
+                                ViewerRenamedMessage, ChangeRefDataMessage,
                                 IconsUpdatedMessage, LayersFinalizedMessage)
 from jdaviz.core.loaders.resolvers.file.file import PresetFileResolver
 from jdaviz.core.loaders.resolvers.object.object import PresetObjectResolver
@@ -54,9 +54,8 @@ from jdaviz.core.registries import (tool_registry, tray_registry,
                                     data_parser_registry, loader_resolver_registry)
 from jdaviz.core.tools import ICON_DIR
 from jdaviz.utils import (SnackbarQueue, alpha_index, alpha_index_to_int, data_has_valid_wcs,
-                          layer_is_table_data, MultiMaskSubsetState,
-                          _wcs_only_label, CONFIGS_WITH_LOADERS,
-                          _get_celestial_wcs)
+                          layer_is_table_data, layer_is_2d_spectrum, MultiMaskSubsetState,
+                          _wcs_only_label, _get_celestial_wcs)
 from jdaviz.core.custom_units_and_equivs import SPEC_PHOTON_FLUX_DENSITY_UNITS, enable_spaxel_unit
 from jdaviz.core.unit_conversion_utils import (is_unit_per_solid_angle,
                                                all_flux_unit_conversion_equivs,
@@ -207,6 +206,7 @@ custom_components = {'j-tooltip': 'components/tooltip.vue',
                      'data-menu-remove': 'components/data_menu_remove.vue',
                      'data-menu-subset-edit': 'components/data_menu_subset_edit.vue',
                      'hover-api-hint': 'components/hover_api_hint.vue',
+                     'j-api-hint': 'components/api_hint_text.vue',
                      'j-rename-text': 'components/j_rename_text.vue'}
 
 # Register pure vue component. This allows us to do recursive component instantiation only in the
@@ -364,15 +364,16 @@ class ApplicationState(State):
     viewer_icons = DictCallbackProperty({}, docstring="Indexed icons (numbers) for viewers across the app")  # noqa
     layer_icons = DictCallbackProperty({}, docstring="Indexed icons (letters) for layers across the app")  # noqa
 
-    dev_loaders = CallbackProperty(
-        False, docstring='Whether to enable developer mode for new loaders infrastructure')
-
-    # PRs to add to changelog when removing dev_mos_loader dev-flag: 4375
-    dev_spectral_lines_plugin = CallbackProperty(
+    # PRs to add to changelog when removing dev_spectral_lines dev-flag:
+    # line list database loader: #4305, #4314, #4319, #4386, #4401
+    # - Add consolidated emission line list and ability to query database in API. [#4314, 4330]
+    # line list plugin: #4375
+    dev_spectral_lines = CallbackProperty(
         False, docstring='Whether to enable developer mode for the Spectral Lines plugin')
     # PRs to add to changelog when removing dev_mos_loader dev-flag: 4357
     dev_mos_loader = CallbackProperty(
         False, docstring='Whether to enable developer mode for the MOS loader')
+
     loader_items = ListCallbackProperty(
         docstring="List of loaders available to the application.")
     loader_selected = CallbackProperty(
@@ -511,14 +512,6 @@ class PrivateApplication(VuetifyTemplate, HubListener):
         #  application-level data collection object
         self.hub.subscribe(self, DataCollectionDeleteMessage,
                            handler=self._on_data_deleted)
-
-        self.hub.subscribe(self, AddDataToViewerMessage,
-                           handler=lambda msg: self.add_data_to_viewer(
-                               msg.viewer_reference, msg.data_label))
-
-        self.hub.subscribe(self, RemoveDataFromViewerMessage,
-                           handler=lambda msg: self.remove_data_from_viewer(
-                               msg.viewer_reference, msg.data_label))
 
         # Subscribe to snackbar messages and tie them to the display of the
         #  message box
@@ -897,6 +890,14 @@ class PrivateApplication(VuetifyTemplate, HubListener):
                     if comp_type == 'angle' or (comp_type and ':angle' in comp_type):
                         continue
 
+                # The pixel axes of a 2D spectrum aren't spatially related to the pixel axes
+                # of non-spectral data (e.g. images)
+                restrict_pixel_links = (layer_is_2d_spectrum(new_data)
+                                        != layer_is_2d_spectrum(existing_data))
+                if (restrict_pixel_links and is_pixel_comp
+                        and not (comp_type or '').startswith('spectral_axis')):
+                    continue
+
                 for existing_comp in existing_data.components:
                     existing_comp_type = getattr(existing_comp, '_component_type', None)
                     existing_is_pixel = self._is_pixel_component(existing_comp)
@@ -911,8 +912,12 @@ class PrivateApplication(VuetifyTemplate, HubListener):
                     if comp_type is not None and comp_type == existing_comp_type:
                         components_match = True
                     elif (is_pixel_comp and existing_is_pixel and
-                          new_comp.label == existing_comp.label):
-                        # Link pixel components by label for 2D spectra
+                          new_comp.label == existing_comp.label and
+                          'pixel' in (comp_type, existing_comp_type)):
+                        # Link pixel components by label for 2D spectra, but only when
+                        # at least one side has a generic (non axis-specific) pixel type.
+                        # Otherwise, something like 'spectral_axis:pixel' could be linked to an
+                        # image via 'x:pixel' just because both are labeled 'Pixel Axis 1 [x]'.
                         components_match = True
 
                     if components_match:
@@ -946,7 +951,7 @@ class PrivateApplication(VuetifyTemplate, HubListener):
         any components are compatible with already loaded data. If so, link
         them so that they can be displayed on the same profile1D plot.
         """
-        if self.config in CONFIGS_WITH_LOADERS:
+        if self.config != 'mosviz':
             # automatic linking based on component physical types handled by importers
             return
         elif not self.auto_link:
@@ -1252,9 +1257,14 @@ class PrivateApplication(VuetifyTemplate, HubListener):
                                                      wrt_data=wrt_data)
 
             elif isinstance(subset.subset_state, RoiSubsetState):
-                subset_region = self._get_roi_subset_definition(subset.subset_state,
-                                                                to_sky=include_sky_region,
-                                                                wrt_data=wrt_data)
+                if (hasattr(subset.subset_state.roi, 'width')
+                        and (subset.subset_state.roi.width() <= 0
+                             or subset.subset_state.roi.height() <= 0)):
+                    subset_region = None
+                else:
+                    subset_region = self._get_roi_subset_definition(subset.subset_state,
+                                                                    to_sky=include_sky_region,
+                                                                    wrt_data=wrt_data)
 
             elif isinstance(subset.subset_state, RangeSubsetState):
                 # 2D regions represented as SpectralRegion objects
@@ -1350,15 +1360,22 @@ class PrivateApplication(VuetifyTemplate, HubListener):
                 raise ValueError("Unable to find spectral axis units")
         else:
             data = subset_state.att.parent
-            ndim = data.get_component("flux").ndim
-            if ndim == 2:
-                units = u.pix
+            if "Catalog" in data.meta.get('_importer', ''):
+                # TODO: Handle catalog data with units of the x and y axes of the scatter plot
+                units = u.Unit('')
             else:
-                handler, _ = data_translator.get_handler_for(Spectrum)
-                spec = handler.to_object(data)
-                units = spec.spectral_axis.unit
+                ndim = data.get_component("flux").ndim
+                if ndim == 2:
+                    units = u.pix
+                else:
+                    handler, _ = data_translator.get_handler_for(Spectrum)
+                    spec = handler.to_object(data)
+                    units = spec.spectral_axis.unit
 
-        if use_display_units and units != u.pix:
+        if "Catalog" in data.meta.get('_importer', ''):
+            # We use a wrapper around SpectralRegion with a more appropriate name
+            spec_region = RangeRegion(subset_state.lo * units, subset_state.hi * units)
+        elif use_display_units and units not in (u.pix,):
             # converting may result in flipping order (wavelength <-> frequency)
             ret_units = self._get_display_unit('spectral')
             subset_bounds = [(subset_state.lo * units).to(ret_units, u.spectral()),
@@ -1394,9 +1411,12 @@ class PrivateApplication(VuetifyTemplate, HubListener):
         # but want to do so without raising an error (since many subsets could be requested)
         roi_as_sky_region = None
         if wcs is not None:
-            if self.config == 'cubeviz':
-                # the value for wcs returned above will be in 2D dimensions, which is needed
-                # for this translation to work
+            parent_coords = subset_state.attributes[0].parent.coords
+            if (self.config == 'cubeviz'
+                    or getattr(parent_coords, 'world_n_dim', None) == 3):
+                # for subsets defined on a cube, the parent's full WCS cannot be
+                # used for the sky translation, but the value for wcs returned
+                # above is the (2D) celestial WCS, which is what is needed here
                 roi_as_sky_region = roi_subset_state_to_region(subset_state).to_sky(wcs)
             else:
                 roi_as_sky_region = roi_subset_state_to_region(subset_state, to_sky=True)
@@ -2441,6 +2461,11 @@ class PrivateApplication(VuetifyTemplate, HubListener):
             self._viewer_store[new_reference]._reference_id = new_reference
             self.state.viewer_icons[new_reference] = self.state.viewer_icons.pop(old_id)
 
+        viewer_window = self._viewer_store[viewer_item['id']]._viewer_window
+        viewer_window.id = viewer_item['id']
+        viewer_window.reference = viewer_item['reference']
+        viewer_window.name = viewer_item['name']
+
         # update the viewer name attributes on the helper:
         old_viewer_ref_attrs = [
             attr for attr in dir(self._jdaviz_helper)
@@ -2454,7 +2479,8 @@ class PrivateApplication(VuetifyTemplate, HubListener):
         self.hub.broadcast(ViewerRenamedMessage(old_reference, new_reference, sender=self))
 
     def _get_first_viewer_reference_name(
-            self, require_no_selected_data=False,
+            self,
+            require_loaded_data=False,
             require_spectrum_viewer=False,
             require_spectrum_2d_viewer=False,
             require_table_viewer=False,
@@ -2464,8 +2490,8 @@ class PrivateApplication(VuetifyTemplate, HubListener):
     ):
         """
         Return the viewer reference name of the first available viewer.
-        Optionally use ``require_no_selected_data`` to require that the
-        viewer has not yet loaded data, or e.g. ``require_spectrum_viewer``
+        Optionally use ``require_loaded_data`` to require that the
+        viewer has loaded data, or e.g. ``require_spectrum_viewer``
         to require that the viewer supports spectrum visualization.
         """
         from jdaviz.configs.imviz.plugins.viewers import ImvizImageView
@@ -2488,8 +2514,8 @@ class PrivateApplication(VuetifyTemplate, HubListener):
         for vid in self._viewer_store:
             viewer_item = self._viewer_item_by_id(vid)
             is_returnable = (
-                (require_no_selected_data and not len(viewer_item['selected_data_items'])) or
-                (not require_no_selected_data)
+                (require_loaded_data and len(self._viewer_store[vid].layers)) or
+                not require_loaded_data
             )
             if require_spectrum_viewer:
                 if isinstance(self._viewer_store[vid], spectral_viewers) and is_returnable:
@@ -2752,10 +2778,25 @@ class PrivateApplication(VuetifyTemplate, HubListener):
         if isinstance(new_parent, str):
             new_parent = self.data_collection[new_parent]
         elif new_parent is None:
+            # only data of the same dimensionality that is not a catalog can take over the
+            # subset definitions (e.g. a spectral subset cannot move to a catalog table)
+            catalog_importers = ('SourceCatalogImporter', 'SpectralLinesImporter',
+                                 'GenericCatalogImporter')
             for data in self.data_collection:
-                if data is not old_parent:
+                if (data is not old_parent and data.ndim == old_parent.ndim
+                        and data.meta.get('_importer') not in catalog_importers):
                     new_parent = data
                     break
+
+        if new_parent is None:
+            # nothing to move the subset definitions to, so remove the subsets that
+            # are defined on old_parent rather than leaving them on soon-to-be-removed data
+            labels = [key for key, subset_list in self.get_subsets(simplify_spectral=False).items()
+                      if any(subset['subset_state'].attributes[0].parent is old_parent
+                             for subset in subset_list)]
+            if labels:
+                self.delete_subsets(labels)
+            return
 
         # Set subset attributes to match a remaining data collection member, using get_subsets to
         # get components of composite subsets.
@@ -2967,7 +3008,14 @@ class PrivateApplication(VuetifyTemplate, HubListener):
                     color = viewer.scatter_color_cycler()
                 else:
                     color = viewer.color_cycler()
-            viewer.add_data(data, percentile=95, color=color)
+
+            # `cmap_bad` is an image layer state attribute that specifies the RGBA tuple
+            # assigned to pixels with nans, without data, or outside of the bounds;
+            # in matplotlib `Colormap` terms, these are "bad" values. the jdaviz default will
+            # set "bad" pixels to be fully transparent (though technically "transparent black").
+            cmap_bad = (0, 0, 0, 0)
+
+            viewer.add_data(data, percentile=95, color=color, cmap_bad=cmap_bad)
 
             # Specviz removes the data from collection in viewer.py if flux unit incompatible.
             if data_label not in self.data_collection:
@@ -3090,7 +3138,7 @@ class PrivateApplication(VuetifyTemplate, HubListener):
                 self.hub.broadcast(snackbar_message)
 
         data_to_remove = self.data_collection[data_label]
-        if self.config in CONFIGS_WITH_LOADERS:
+        if self.config != 'mosviz':
             data_needing_relinking = []
             for link in self.data_collection.external_links:
                 if hasattr(link, 'data1') and hasattr(link, 'data2'):
@@ -3109,7 +3157,7 @@ class PrivateApplication(VuetifyTemplate, HubListener):
 
         self.data_collection.remove(data_to_remove)
 
-        if self.config in CONFIGS_WITH_LOADERS:
+        if self.config != 'mosviz':
             for data in data_needing_relinking:
                 self._link_new_data_by_component_type(data.label)
 
@@ -3401,6 +3449,7 @@ class PrivateApplication(VuetifyTemplate, HubListener):
 
         from jdaviz.configs.default.plugins.viewers import JdavizViewerWindow
         viewer_container = JdavizViewerWindow(viewer, app=self, reference=reference, name=name)
+        viewer._viewer_window = viewer_container
 
         return {
             'id': vid,
@@ -3454,7 +3503,14 @@ class PrivateApplication(VuetifyTemplate, HubListener):
 
         linked_by_wcs = self._align_by == 'wcs'
 
-        if hasattr(viewer.state, 'linked_by_wcs'):
+        # NOTE: ``linked_by_wcs`` lives in FreezableBqplotImageViewerState, which is
+        # shared by image, cube, and 2D spectrum viewers. Only image viewers currently
+        # support WCS linking with the Orientation plugin (see link_image_data),
+        # so this flag must only ever be set True for Image viewers, not cube or 2d spectrum
+        # When orientation support is extended to cube viewers, this check should
+        # be widened to include them (and extract the spatial component of the WCS).
+        if (hasattr(viewer.state, 'linked_by_wcs')
+                and viewer.__class__.__name__ == 'ImvizImageView'):
             orientation_plugin = self._jdaviz_helper.plugins.get('Orientation', None)
             if orientation_plugin is not None:
                 linked_by_wcs = orientation_plugin.align_by.selected == 'WCS'
@@ -3503,7 +3559,7 @@ class PrivateApplication(VuetifyTemplate, HubListener):
         self._viewer_store[vid] = viewer
 
         # Add viewer locally
-        if (self.config in CONFIGS_WITH_LOADERS
+        if (self.config != 'mosviz'
                 and len(self.state.stack_items)):
             # add to bottom (eventually will want more control in placement)
             self.state.stack_items[0]['children'].append(new_stack_item)
@@ -3627,7 +3683,7 @@ class PrivateApplication(VuetifyTemplate, HubListener):
             self.state.loader_selected = resolver
 
         # registry will be populated at import
-        if self.config in CONFIGS_WITH_LOADERS:
+        if self.config != 'mosviz':
             import jdaviz.core.loaders  # noqa
             # Determine which loaders to disable
             disabled_loaders = self.state.settings.get('disabled_loaders')
@@ -3649,6 +3705,7 @@ class PrivateApplication(VuetifyTemplate, HubListener):
                     'name': name,
                     'label': name,
                     'requires_api_support': loader.requires_api_support,
+                    'required_dev_flags': list(Resolver.required_dev_flags),
                     'widget': "IPY_MODEL_" + loader.model_id,
                     'api_methods': loader.api_methods,
                 })
@@ -3754,6 +3811,7 @@ class PrivateApplication(VuetifyTemplate, HubListener):
             'name': name,
             'label': name,
             'requires_api_support': loader.requires_api_support,
+            'required_dev_flags': list(PresetResolverClass.required_dev_flags),
             'widget': "IPY_MODEL_" + loader.model_id,
             'api_methods': loader.api_methods,
         })

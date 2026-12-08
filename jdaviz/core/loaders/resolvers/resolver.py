@@ -22,7 +22,6 @@ from jdaviz.core.events import (AddDataMessage,
                                 FootprintOverlayClickMessage,
                                 LinkUpdatedMessage,
                                 ViewerAddedMessage,
-                                ViewerRemovedMessage,
                                 SubsetRenameMessage)
 from jdaviz.core.marks import RegionOverlay
 from jdaviz.core.template_mixin import (PluginTemplateMixin,
@@ -36,15 +35,16 @@ from jdaviz.core.template_mixin import (PluginTemplateMixin,
                                         ViewerSelect,
                                         with_spinner,
                                         _is_image_viewer,
-                                        ValidatorMixin)
+                                        ValidatorMixin,
+                                        DatasetSelectMixin)
 from jdaviz.core.registries import (loader_resolver_registry,
                                     loader_parser_registry,
                                     loader_importer_registry)
 from jdaviz.core.user_api import LoaderUserApi
 from jdaviz.core.tools import ICON_DIR
 from jdaviz.utils import (download_uri_to_path, find_closest_polygon_mark,
-                          find_polygon_mark_with_skewer,
-                          layer_is_image_data)
+                          find_polygon_mark_with_skewer, _get_celestial_wcs,
+                          layer_is_image_data, COORD_WORDS_TO_EXCLUDE, COORD_PATTERNS)
 from glue.core.message import (DataCollectionAddMessage, DataCollectionDeleteMessage,
                                SubsetCreateMessage, SubsetDeleteMessage)
 
@@ -124,7 +124,6 @@ class FormatSelect(SelectPluginComponent):
                         continue
                 else:
                     self._invalid_importers[parser_name] = this_parser.is_valid.message
-                    self._invalid_importers.setdefault(parser_name, this_parser.is_valid.message)
                     this_parser._cleanup()
                     continue
                 for importer_name, Importer in loader_importer_registry.members.items():
@@ -146,20 +145,15 @@ class FormatSelect(SelectPluginComponent):
                     except Exception as e:  # nosec
                         self._invalid_importers[label] = f'Importer exception: {e}'
                         continue
+
                     if self.debug:
                         self._dbg_importers[label] = this_importer
-                    if (self.plugin._restrict_to_target is not None and
-                            not any(target.get('label') == self.plugin._restrict_to_target
-                                    for target in this_importer.targets)):
-                        # skip importers that do not match the target
-                        self._invalid_importers[label] = 'Not matching target'
-                        continue
+
                     if this_importer.is_valid:
                         if self._is_valid_item(this_importer):
                             item = {'label': importer_name,
                                     'parser': parser_name,
                                     'importer': importer_name,
-                                    'targets': this_importer.targets,
                                     'import_confidence_score': this_importer.import_confidence_score}  # noqa
                             parser_pref = this_importer.parser_preference
                             if importer_name not in self._importers:
@@ -186,7 +180,6 @@ class FormatSelect(SelectPluginComponent):
                                     # this previous parser has preference over this one
                                     self._invalid_importers[label] = f'Parser {prev_parser} has preference over {parser_name}'  # noqa
                                     continue
-
                         else:
                             # we'll store the importer even if it isn't valid according to the
                             # filters so that they can be used when compiling the list of
@@ -206,67 +199,13 @@ class FormatSelect(SelectPluginComponent):
         self._apply_default_selection(skip_if_current_valid=skip_if_current_valid)
 
 
-class TargetSelect(SelectPluginComponent):
-    """
-    Select component for the target (filter on format) of a resolver.
-
-    Parameters
-    ----------
-    plugin
-        the parent plugin object
-    items : str
-        the name of the items traitlet defined in ``plugin``
-    selected : str
-        the name of the selected traitlet defined in ``plugin``
-    default_mode : str, optional
-        What mode to use when making the default selection.  Valid options: first, default_text,
-        empty.
-    """
-
-    def __init__(self, plugin, items, selected, default_mode='first'):
-        self._importers = {}
-        super().__init__(plugin,
-                         items=items,
-                         selected=selected,
-                         default_mode=default_mode)
-
-    def _is_valid_item(self, item):
-        return super()._is_valid_item(item, locals())
-
-    def set_filter_target_in(self, targets):
-        def filter_factory(targets):
-            def filter_target(item):
-                return item['label'] in targets
-            return filter_target
-        self.filters = [filter_factory(targets)]
-
-    @observe('filters')
-    def _update_items(self, msg={}):
-        if not self.plugin.is_valid:
-            self.items = []
-            self._apply_default_selection()
-            return
-
-        # loop through choices on format and compile list of targets
-        # note that the selection of a target may affect the available formats
-        # so we want to store all importers in the target select even if they are not valid there
-        # and use that list when compiling list of valid targets
-        all_targets = []
-        for importer in self.plugin.format._importers.values():
-            for target in importer.targets:
-                if target not in all_targets:
-                    all_targets.append(target)
-
-        self.items = [{'label': 'Any'}] + [item for item in all_targets if self._is_valid_item(item)]  # noqa
-        self._apply_default_selection()
-
-
 class BaseResolver(PluginTemplateMixin, CustomToolbarToggleMixin, FootprintDisplayMixin,
                    ValidatorMixin):
     _defer_resolver_input_updated = False  # noqa: only use via defer_resolver_input_updated context manager
     default_input = None
     default_input_cast = None
     requires_api_support = False
+    required_dev_flags = ()
     _update_format_spinner_text = 'searching for valid formats...'
 
     spinner = Unicode("").tag(sync=True)
@@ -296,6 +235,16 @@ class BaseResolver(PluginTemplateMixin, CustomToolbarToggleMixin, FootprintDispl
 
     importer_widget = Unicode().tag(sync=True)
 
+    @classmethod
+    def is_available(cls, app):
+        """Whether this resolver should be exposed in the app's loader lists.
+
+        Subclasses can name application-state developer flags in
+        ``required_dev_flags`` to hide under-development resolvers by default.
+        """
+        return all(bool(getattr(app.state, flag, False))
+                   for flag in cls.required_dev_flags)
+
     # Set remote server options based on the app configuration
     # read-only: change via app.state.settings['server_is_remote']
     server_is_remote = Bool(False).tag(sync=True)
@@ -308,9 +257,6 @@ class BaseResolver(PluginTemplateMixin, CustomToolbarToggleMixin, FootprintDispl
     format_selected = Unicode().tag(sync=True)
     valid_import_formats = Unicode().tag(sync=True)
 
-    target_items = List().tag(sync=True)
-    target_selected = Unicode().tag(sync=True)
-
     is_wcs_linked = Bool(False).tag(sync=True)
     image_data_loaded = Bool(False).tag(sync=True)
     footprint_select_icon = Unicode(read_icon(os.path.join(
@@ -320,7 +266,6 @@ class BaseResolver(PluginTemplateMixin, CustomToolbarToggleMixin, FootprintDispl
         self.set_active_loader_callback = kwargs.pop('set_active_loader_callback', None)
         self.open_callback = kwargs.pop('open_callback', None)
         self.close_callback = kwargs.pop('close_callback', None)
-        self._restrict_to_target = kwargs.pop('restrict_to_target', None)
 
         super().__init__(*args, **kwargs)
 
@@ -374,10 +319,6 @@ class BaseResolver(PluginTemplateMixin, CustomToolbarToggleMixin, FootprintDispl
         self._restrict_to_formats = kwargs.get('format', None)
         if isinstance(self._restrict_to_formats, str):
             self._restrict_to_formats = [self._restrict_to_formats]
-
-        self.target = TargetSelect(self,
-                                   items='target_items',
-                                   selected='target_selected')
 
         # Ensure traitlet and app state are in sync at init
         self.server_is_remote = self._app.state.settings.get('server_is_remote',
@@ -926,7 +867,6 @@ class BaseResolver(PluginTemplateMixin, CustomToolbarToggleMixin, FootprintDispl
     def _update_format_items(self, reset_selection=False):
         # NOTE: this will call self.output
         self.format._update_items(reset_selection=reset_selection)
-        self.target._update_items()  # assumes format._importers is updated from above
         # ensure the importer updates even if the format selection remains fixed
         self._on_format_selected_changed()
 
@@ -1031,27 +971,15 @@ class BaseResolver(PluginTemplateMixin, CustomToolbarToggleMixin, FootprintDispl
             raise ValueError(self.importer.import_disabled_msg)
         return self.importer()
 
-    @observe('target_selected')
-    def _on_target_selected_changed(self, change={}):
-        def matches_target_factory(target):
-            def matches_target(importer):
-                return any(item.get('label', '') == target for item in importer.targets)
-            return matches_target
-
-        if self._restrict_to_target is not None:
-            self.format.filters = [matches_target_factory(self._restrict_to_target)]
-        elif self.target_selected == 'Any':
-            self.format.filters = []
-        else:
-            self.format.filters = [matches_target_factory(self.target_selected)]
-
     def _get_valid_import_formats(self):
-        if self._restrict_to_target is not None:
-            # if the resolver was initialized with a list of valid import formats,
-            # use that instead of the registry
-            return [self._restrict_to_target]
-        # fallback on all items available in the registry
-        return loader_importer_registry.members.keys()
+        # fallback on all items available in the registry (minus those behind dev-flags)
+        loaders_disabled_by_dev_flags = []
+        if not self._app.state.dev_mos_loader:
+            loaders_disabled_by_dev_flags.append('MOS')
+        if not self._app.state.dev_spectral_lines:
+            loaders_disabled_by_dev_flags.append('Spectral Lines')
+        return [loader_name for loader_name in loader_importer_registry.members.keys()
+                if loader_name not in loaders_disabled_by_dev_flags]
 
     @observe('format_selected')
     def _on_format_selected_changed(self, change={}):
@@ -1059,7 +987,7 @@ class BaseResolver(PluginTemplateMixin, CustomToolbarToggleMixin, FootprintDispl
             self.importer_widget = ''
 
             if (hasattr(self.format._invalid_importers, 'keys') and
-               self.format._invalid_importers.keys()) and self.target_selected:
+               self.format._invalid_importers.keys()):
                 # if no valid importer for format_selected, provide supported sources/formats
                 # to user in a warning message
                 self.valid_import_formats = ", ".join(self._get_valid_import_formats())
@@ -1094,7 +1022,7 @@ class BaseResolver(PluginTemplateMixin, CustomToolbarToggleMixin, FootprintDispl
             self.open_callback()
 
 
-class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin):
+class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSelectMixin):
     viewer_items = List([]).tag(sync=True)
     viewer_selected = Unicode().tag(sync=True)
 
@@ -1106,6 +1034,12 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin):
     # Used only for catalog input
     catalog_items = List([]).tag(sync=True)
     catalog_selected = Unicode("").tag(sync=True)
+
+    # Used for metadata input
+    potential_ra_keys = List([]).tag(sync=True)
+    ra_key_selected = Unicode("").tag(sync=True)
+    potential_dec_keys = List([]).tag(sync=True)
+    dec_key_selected = Unicode("").tag(sync=True)
 
     # Catalog subsets
     catalog_subset_items = List([]).tag(sync=True)
@@ -1149,7 +1083,7 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin):
             self,
             items='search_input_items',
             selected='search_input_selected',
-            manual_options=['Source', 'Viewer', 'Catalog'],
+            manual_options=['Source', 'Viewer', 'Catalog', 'Metadata'],
             apply_filters_to_manual_options=True,
             default_mode='first',
         )
@@ -1164,7 +1098,10 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin):
                 for d in self._app.data_collection
             )
         )
-        for message in (ViewerAddedMessage, ViewerRemovedMessage,
+        # NOTE: ViewerRemovedMessage is handled by _on_viewer_removed
+        # TODO: Investigate these other messages to see if they should be approached
+        #  similarly
+        for message in (ViewerAddedMessage,
                         DataCollectionAddMessage, DataCollectionDeleteMessage):
             self.hub.subscribe(self, message,
                                handler=lambda lambda_msg=None: self.search_input._update_items())  # noqa
@@ -1192,6 +1129,24 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin):
             items="catalog_name_col_items",
             selected="catalog_name_col_selected",
         )
+
+        # Let the user select which matching key from the metadata to use for the coords
+        self.ra_key = SelectPluginComponent(
+            self,
+            items="potential_ra_keys",
+            selected="ra_key_selected",
+            default_mode='first',
+        )
+        self.dec_key = SelectPluginComponent(
+            self,
+            items="potential_dec_keys",
+            selected="dec_key_selected",
+            default_mode='first',
+        )
+
+        # Dicts to hold the actual key + value from the metadata
+        self.metadata_ra = {}
+        self.metadata_dec = {}
 
         def _update_catalog_subset_items(msg=None):
             subset_names = [sg.label for sg in self._app.data_collection.subset_groups]
@@ -1257,15 +1212,24 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin):
         source cannot be resolved, e.g. because the name is unknown or because
         the Sesame name resolution service is unreachable.
         """
+        from astropy.coordinates.name_resolve import sesame_url
+        from astropy.utils.data import conf
+
+        # Add backup url for name resolution services
+        sesame_url.set(sesame_url.get() + ['https://vizier.idia.ac.za/viz-bin/nph-sesame/',
+                                           'http://vizier.nao.ac.jp/viz-bin/nph-sesame/'])
+
         # Strip parentheses from source if present
         stripped_source = self.source.strip('()')
         try:
-            return SkyCoord(stripped_source, unit=u.deg, frame=self.coordframe_selected)
+            with conf.set_temp('remote_timeout', 30):
+                return SkyCoord(stripped_source, unit=u.deg, frame=self.coordframe_selected)
         except Exception:  # nosec
             pass
 
         try:
-            return SkyCoord.from_name(stripped_source, frame=self.coordframe_selected)
+            with conf.set_temp('remote_timeout', 30):
+                return SkyCoord.from_name(stripped_source, frame=self.coordframe_selected)
         except Exception as e:  # nosec
             if add_loader_message:
                 self._loader_message(f"Unable to resolve source name: {self.source}",
@@ -1304,6 +1268,7 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin):
             if not self.returned_no_results:
                 self._loader_message(f"{n_results} results found.", color='success')
 
+        self._flush_loader_messages(clear=False)
         self._resolver_input_updated()
 
     @with_spinner(spinner_traitlet="results_loading")
@@ -1337,6 +1302,11 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin):
     def parse_input(self):
         return self._output
 
+    def _on_viewer_removed(self, msg):
+        # subscription to ViewerRemovedMessage inherited from TemplateMixin
+        super()._on_viewer_removed(msg)
+        self.search_input._update_items()
+
     @observe('catalog_selected')
     def _on_catalog_selected(self, msg=None):
         """Reset subset selection and refresh name-column choices on catalog change."""
@@ -1369,6 +1339,71 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin):
         """When switching to Viewer mode, immediately center on the current viewer."""
         if self.search_input_selected == 'Viewer':
             self.vue_center_on_data()
+
+    def _coord_from_meta_dict(self, coord, meta):
+        pattern = COORD_PATTERNS[coord]
+        coord_matches = {}
+        for key, value in meta.items():
+            # Recursively handle nested dictionaries
+            if isinstance(value, dict):
+                coord_matches = coord_matches | self._coord_from_meta_dict(coord, value)
+                continue
+
+            tokens = re.split(r'[\s_.-]+', str(key).lower().strip())
+
+            if any(token in COORD_WORDS_TO_EXCLUDE for token in tokens):
+                continue
+
+            if any(pattern.search(t) for t in tokens):
+                try:
+                    coord_matches[key] = float(value)
+                except (ValueError, TypeError):
+                    continue
+
+        return coord_matches
+
+    @observe("dataset_selected", type="change")
+    def vue_dataset_changed(self, _=None):
+        '''
+        Function to pull potential RA/Dec values from dataset's metadata for use as
+        target of cone search.
+        '''
+        # Check mixin object initialized
+        if not hasattr(self, "dataset"):
+            return
+        target_coords = {}
+        if hasattr(self.dataset.selected_dc_item, 'meta'):
+            meta = self.dataset.selected_dc_item.meta
+
+            for coord in ('ra', 'dec'):
+                target_coord = self._coord_from_meta_dict(coord, meta)
+                if target_coord is not None:
+                    target_coords[coord] = target_coord
+
+        self.metadata_ra = target_coords['ra'] if 'ra' in target_coords else {}
+        self.potential_ra_keys = [{'label': k, 'value': k} for k in self.metadata_ra.keys()]
+        self.metadata_dec = target_coords['dec'] if 'dec' in target_coords else {}
+        self.potential_dec_keys = [{'label': k, 'value': k} for k in self.metadata_dec.keys()]
+
+        if not len(self.potential_ra_keys) or not len(self.potential_dec_keys):
+            self.source = ""
+            return
+
+        self.ra_key_selected = self.potential_ra_keys[0]['value']
+        self.dec_key_selected = self.potential_dec_keys[0]['value']
+
+    @observe("ra_key_selected", "dec_key_selected", type="change")
+    def metadata_ra_or_dec_changed(self, _=None):
+        if (self.ra_key_selected in (None, '') or self.dec_key_selected in (None, '') or
+                self.ra_key_selected not in self.metadata_ra or
+                self.dec_key_selected not in self.metadata_dec):
+            self.source = ""
+            return
+
+        ra = self.metadata_ra[self.ra_key_selected]
+        dec = self.metadata_dec[self.dec_key_selected]
+
+        self.source = f"{ra:.8f} {dec:.8f}"
 
     @observe("viewer_selected", type="change")
     def vue_viewer_changed(self, _=None):
@@ -1463,7 +1498,14 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin):
             return
 
         # Obtain center point of the current image and convert into sky coordinates
-        if self._app._jdaviz_helper.plugins["Orientation"].align_by == "WCS":
+        helper = self._app._jdaviz_helper
+
+        if viewer.state.reference_data.ndim == 3:
+            coords = _get_celestial_wcs(viewer.state.reference_data.coords)
+            skycoord_center = coords.pixel_to_world(
+                viewer.state.zoom_center_x, viewer.state.zoom_center_y
+            )
+        elif 'Orientation' in helper.plugins and helper.plugins['Orientation'].align_by == 'WCS':
             skycoord_center = SkyCoord(
                 viewer.state.zoom_center_x, viewer.state.zoom_center_y, unit="deg"
             )
@@ -1761,7 +1803,6 @@ def find_matching_resolver(app,
                            inp=None,
                            resolver=None,
                            format=None,
-                           target=None,
                            **kwargs):
     formats = format if isinstance(format, (list, tuple)) else [format]
     invalid_resolvers = {}
@@ -1784,15 +1825,8 @@ def find_matching_resolver(app,
 
         if not this_resolver.is_valid:
             invalid_resolvers[resolver_name] = this_resolver.is_valid.message
-            invalid_resolvers.setdefault(resolver_name, this_resolver.is_valid.message)
             continue
 
-        if target is not None:
-            try:
-                this_resolver.target = target
-            except ValueError:
-                invalid_resolvers[resolver_name] = this_resolver.format._invalid_importers
-                continue
         if not len(this_resolver.format.items):
             invalid_resolvers[resolver_name] = this_resolver.format._invalid_importers
             continue

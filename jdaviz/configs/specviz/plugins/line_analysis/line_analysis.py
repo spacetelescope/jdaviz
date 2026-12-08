@@ -19,7 +19,6 @@ from jdaviz.core.events import (AddDataMessage,
                                 RedshiftMessage,
                                 GlobalDisplayUnitChanged,
                                 ViewerAddedMessage,
-                                ViewerRemovedMessage,
                                 SnackbarMessage)
 from jdaviz.core.marks import BaseSpectrumVerticalLine, PluginLine
 from jdaviz.core.registries import tray_registry
@@ -139,8 +138,6 @@ class LineAnalysis(PluginTemplateMixin, DatasetSelectMixin, TableMixin,
                            handler=self._on_global_display_unit_changed)
         self.hub.subscribe(self, ViewerAddedMessage,
                            handler=self._on_viewers_changed)
-        self.hub.subscribe(self, ViewerRemovedMessage,
-                           handler=self._on_viewers_changed)
 
         stats = ['Line Flux', 'Equivalent Width', 'Gaussian Sigma Width',
                  'Gaussian FWHM', 'Centroid']
@@ -175,12 +172,18 @@ class LineAnalysis(PluginTemplateMixin, DatasetSelectMixin, TableMixin,
     def user_api(self):
         return PluginUserApi(self, expose=('dataset', 'spectral_subset',
                                            'continuum', 'continuum_width', 'get_results',
-                                           'export_table', 'add_results', 'plot_gaussian_params'))
+                                           'export_table', 'add_results', 'plot_gaussian_params',
+                                           'table', 'clear_table'))
 
     @property
     def line_items(self):
         # Return list of only the table indices ("name_rest" in line table) from line_menu_items
         return [item["value"] for item in self.line_menu_items]
+
+    def _on_viewer_removed(self, msg):
+        # subscription to ViewerRemovedMessage inherited from TemplateMixin
+        super()._on_viewer_removed(msg)
+        self._on_viewers_changed(msg)
 
     def _on_viewers_changed(self, msg):
         # when accessing the selected data, access the spectrum-viewer version
@@ -381,14 +384,17 @@ class LineAnalysis(PluginTemplateMixin, DatasetSelectMixin, TableMixin,
                                        spectrum_template.spectral_axis.value.max(),
                                        5*len(spectrum_template.spectral_axis.value))
         continuum_offset = interp1d(spectrum_template.spectral_axis.value,
-                                    parameters['continuum'].to(parameters['amplitude'].unit).value)
+                                    parameters['continuum'].to(parameters['amplitude'].unit,
+                                                               equivalencies=u.spectral_density(
+                                                                   parameters['centroid'])).value)
         flux_values = gaussian_model(interp_spec_axis) + continuum_offset(interp_spec_axis)
 
         x_display_unit = self.spectrum_viewer.state.x_display_unit
         y_display_unit = self.spectrum_viewer.state.y_display_unit
         try:
             self._gaussian_spectrum = Spectrum(spectral_axis=interp_spec_axis * u.Unit(x_display_unit), # noqa
-                                         flux=(flux_values * parameters['amplitude'].unit).to(y_display_unit)) # noqa
+                                               flux=(flux_values * parameters['amplitude'].unit).to(
+                                             y_display_unit,equivalencies=u.spectral_density(parameters['centroid']))) # noqa
         except UnitConversionError:
             return None
 
@@ -494,7 +500,9 @@ class LineAnalysis(PluginTemplateMixin, DatasetSelectMixin, TableMixin,
         try:
             centroid_value = parameters['centroid'].to(u.Unit(spec_viewer.state.x_display_unit))
             fwhm_value = parameters['fwhm'].to(u.Unit(spec_viewer.state.x_display_unit))
-            amplitude_value = parameters['amplitude'].to(u.Unit(spec_viewer.state.y_display_unit))
+            amplitude_value = parameters['amplitude'].to(u.Unit(spec_viewer.state.y_display_unit),
+                                                         equivalencies=u.spectral_density(
+                                                             parameters['centroid']))
             continuum = parameters['continuum'].to(u.Unit(spec_viewer.state.y_display_unit))
 
             if self.plot_gaussian_params:

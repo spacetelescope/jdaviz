@@ -8,6 +8,9 @@ import pytest
 from astropy import units as u
 from astropy.coordinates import SkyCoord
 from astropy.nddata import NDData
+from astropy.table import QTable, Table
+from glue.core.roi import CircularROI
+from glue.core.subset import ElementSubsetState, RangeSubsetState, RoiSubsetState
 
 from jdaviz.core.marks import PluginScatter, TableSelectionMark
 
@@ -18,6 +21,7 @@ class TestTableViewerTools:
     @pytest.fixture(autouse=True)
     def setup_method(self, deconfigged_helper, image_2d_wcs, sky_coord_only_source_catalog):
         """Set up deconfigged app with image and catalog data using existing fixtures."""
+        deconfigged_helper._app.state.dev_mos_loader = True
         # Create image using the fixture WCS
         arr = np.arange(10000).reshape((100, 100))
         ndd = NDData(arr, wcs=image_2d_wcs)
@@ -47,6 +51,71 @@ class TestTableViewerTools:
         self.table_viewer_user_api = deconfigged_helper.viewers['Source Catalog Table']
         self.table_viewer = self.table_viewer_user_api._obj.glue_viewer
 
+    @pytest.mark.parametrize('composite', [False, True])
+    @pytest.mark.parametrize('subset_type', ['spectral', 'spatial'])
+    @pytest.mark.parametrize(
+        ('viewer_name', 'excluded_types'),
+        [('Source Catalog Table', ('spectral',)),
+         ('Spectral Line Table', ('spatial',)),
+         ('Table', ('spatial', 'spectral'))])
+    def test_image_and_spectral_subsets_excluded(self, spectrum1d, composite, subset_type,
+                                                 viewer_name, excluded_types):
+        # Only subset types meaningful for a table viewer's catalog kind are
+        # added as layers: spatial subsets in source catalog viewers, spectral
+        # subsets in spectral line viewers, and neither in generic table viewers.
+        app = self._app._app
+        app.state.dev_spectral_lines = True
+
+        if viewer_name == 'Spectral Line Table':
+            ldr = self._app.loaders['object']
+            ldr.object = QTable({'wavelength': [6562.8, 7000.0] * u.AA,
+                                 'name': ['Ha', 'line2']})
+            ldr.format = 'Spectral Lines'
+            ldr.importer.viewer.create_new = viewer_name
+            ldr.load()
+        elif viewer_name == 'Table':
+            ldr = self._app.loaders['object']
+            ldr.object = Table({'col1': [1, 2, 3], 'col2': [4, 5, 6]})
+            ldr.format = 'Generic Catalog'
+            ldr.importer.col_other = ['col1', 'col2']
+            ldr.importer.viewer.create_new = viewer_name
+            ldr.load()
+        table_viewer = self._app.viewers[viewer_name]._obj.glue_viewer
+        assert table_viewer._excluded_subset_types == excluded_types
+
+        if subset_type == 'spectral':
+            self._app.load(spectrum1d, format='1D Spectrum', data_label='spectrum')
+            spectrum = app.data_collection['spectrum']
+            att = spectrum.world_component_ids[0]
+            state = RangeSubsetState(6200, 6800, att=att)
+            other_state = RangeSubsetState(7000, 7400, att=att)
+        else:
+            image = app.data_collection['test_image[DATA]']
+            yatt, xatt = image.pixel_component_ids
+            state = RoiSubsetState(xatt=xatt, yatt=yatt, roi=CircularROI(25, 25, 5))
+            other_state = RoiSubsetState(xatt=xatt, yatt=yatt, roi=CircularROI(50, 50, 5))
+        if composite:
+            state = state | other_state
+        group = app.data_collection.new_subset_group(
+            label=f'{subset_type} subset', subset_state=state)
+
+        expect_included = subset_type not in excluded_types
+
+        def check():
+            in_layers = any(layer.layer.label == group.label
+                            for layer in table_viewer.state.layers)
+            in_choices = group.label in table_viewer.data_menu.layer.choices
+            assert in_layers is expect_included
+            assert in_choices is expect_included
+
+        check()
+
+        # Behavior must be the same when table data is added again.
+        catalog = table_viewer.widget_table.data
+        table_viewer.remove_data(catalog)
+        table_viewer.add_data(catalog)
+        check()
+
     def test_focus_mode_tool_visibility(self):
         toolbar = self.table_viewer.toolbar
         self._app._app.state.focus_viewer = self.table_viewer.reference
@@ -64,6 +133,21 @@ class TestTableViewerTools:
 
         toolbar.tools['jdaviz:table_add_column'].activate()
         assert toolbar._is_visible('jdaviz:table_apply_add_column')
+
+    def test_data_association_column_sync_state(self):
+        column_name = next(
+            header['value'] for header in self.table_viewer.widget_table._get_headers()
+            if header['value'].startswith('Data: ')
+        )
+        assert self.table_viewer.state.is_synced(column_name)
+
+        self.table_viewer.state.column_sync_state = {column_name: False}
+
+        headers = {
+            header['value']: header
+            for header in self.table_viewer.widget_table._get_headers()
+        }
+        assert not headers[column_name]['synced']
 
     def test_table_highlight_tool_activates(self):
         """Test that TableHighlightSelected tool activates properly."""
@@ -246,6 +330,151 @@ class TestTableViewerTools:
 
         toolbar.restore_tools()
 
+    @pytest.mark.parametrize('accept', [False, True])
+    @pytest.mark.parametrize('editing', [False, True])
+    def test_table_subset_close_hides_checkboxes(self, accept, editing):
+        table = self.table_viewer
+        dc = table.session.data_collection
+        target = None
+        if editing:
+            target = dc.new_subset_group(subset_state=ElementSubsetState(
+                indices=[0, 1], data=table.widget_table.data))
+            table.session.edit_subset_mode.edit_subset = [target]
+        else:
+            table.session.edit_subset_mode.edit_subset = []
+        count = len(dc.subset_groups)
+        table.toolbar.tools['jdaviz:table_subset'].activate()
+        table.widget_table.checked = [2]
+        assert table.widget_table.selection_enabled
+
+        if accept:
+            table.toolbar.tools['jdaviz:table_apply_subset'].activate()
+        else:
+            table.toolbar.vue_restore_tools()
+
+        assert not table.widget_table.selection_enabled
+        assert table.toolbar.tool_override_mode == ''
+        assert table._table_subset_draft is None
+        assert len(dc.subset_groups) == count + int(accept and not editing)
+        if editing:
+            assert list(target.subset_state.indices) == ([2] if accept else [0, 1])
+
+    def test_table_subset_warns_without_table(self):
+        table = self.table_viewer
+        tool = table.toolbar.tools['jdaviz:table_subset']
+        table.widget_table.data = None
+
+        tool.activate()
+
+        assert self._app.plugins['Logger'].history[-1]['text'] == (
+            'Load a table before creating a table subset.')
+        assert self._app.plugins['Logger'].history[-1]['color'] == 'warning'
+        assert table._table_subset_draft is None
+        assert table.toolbar.tool_override_mode == ''
+
+    def test_table_subset_warns_for_non_table_subset(self):
+        table = self.table_viewer
+        data = table.widget_table.data
+        dc = table.session.data_collection
+        target = dc.new_subset_group(
+            subset_state=RangeSubsetState(0, 1, att=data.main_components[0]))
+        self._app.plugins['Subset Tools'].subset.selected = target.label
+
+        table.toolbar.tools['jdaviz:table_subset'].activate()
+
+        warning = self._app.plugins['Logger'].history[-1]
+        assert warning['text'] == (
+            'Only an explicit row subset created on this table can be edited here. '
+            'Select a table subset or Create New in Subset Tools.')
+        assert warning['color'] == 'warning'
+        assert table.toolbar.tool_override_mode == ''
+
+    def test_table_subset_warns_when_target_changes(self):
+        table = self.table_viewer
+        dc = table.session.data_collection
+        toolbar = table.toolbar
+        toolbar.tools['jdaviz:table_subset'].activate()
+        table.widget_table.checked = [0]
+        toolbar.tools['jdaviz:table_apply_subset'].activate()
+        target = dc.subset_groups[-1]
+
+        table.toolbar.tools['jdaviz:table_subset'].activate()
+        table.widget_table.checked = [1]
+        self._app.plugins['Subset Tools'].subset.selected = target.label
+        warning = self._app.plugins['Logger'].history[-1]
+        assert warning['text'] == (
+            'This table tool is still creating a new subset. The selection change was ignored '
+            'by this tool. Close and reopen it to edit the newly selected subset.')
+        assert warning['color'] == 'warning'
+        toolbar.tools['jdaviz:table_apply_subset'].activate()
+        assert list(dc.subset_groups[-1].subset_state.indices) == [1]
+        assert list(target.subset_state.indices) == [0]
+
+    def test_table_subset_warns_when_table_changes(self):
+        table = self.table_viewer
+        dc = table.session.data_collection
+        table.toolbar.tools['jdaviz:table_subset'].activate()
+        table.widget_table.checked = [1]
+        count = len(dc.subset_groups)
+
+        table.remove_data(table.widget_table.data)
+
+        warning = self._app.plugins['Logger'].history[-1]
+        assert warning['text'] == (
+            'The table changed; pending subset edits were discarded. '
+            'Close and reopen the table subset tool to continue.')
+        assert warning['color'] == 'warning'
+        assert table._table_subset_draft is None
+        assert table.toolbar.tool_override_mode == ''
+        assert len(dc.subset_groups) == count
+
+    def test_table_subset_warns_when_subset_changes(self):
+        table = self.table_viewer
+        dc = table.session.data_collection
+        data = table.widget_table.data
+        toolbar = table.toolbar
+        toolbar.tools['jdaviz:table_subset'].activate()
+        table.widget_table.checked = [0]
+        toolbar.tools['jdaviz:table_apply_subset'].activate()
+        target = dc.subset_groups[-1]
+        self._app.plugins['Subset Tools'].subset.selected = target.label
+        toolbar.tools['jdaviz:table_subset'].activate()
+        table.widget_table.checked = [1]
+
+        target.subset_state = ElementSubsetState(indices=[2], data=data)
+        toolbar.tools['jdaviz:table_apply_subset'].activate()
+
+        warning = self._app.plugins['Logger'].history[-1]
+        assert warning['text'] == (
+            'The subset changed; pending table edits were discarded. '
+            'Close and reopen the table subset tool to continue.')
+        assert warning['color'] == 'warning'
+        assert table.toolbar.tool_override_mode == ''
+        assert list(target.subset_state.indices) == [2]
+
+    def test_table_subset_combination_mode_warning(self):
+        table = self.table_viewer
+        dc = table.session.data_collection
+        toolbar = table.toolbar
+        toolbar.tools['jdaviz:table_subset'].activate()
+        table.widget_table.checked = [0]
+        toolbar.tools['jdaviz:table_apply_subset'].activate()
+        target = dc.subset_groups[-1]
+
+        subset_tools = self._app.plugins['Subset Tools']
+        subset_tools.subset.selected = target.label
+        subset_tools.combination_mode.selected = 'and'
+        toolbar.tools['jdaviz:table_subset'].activate()
+        table.widget_table.checked = [1]
+        toolbar.tools['jdaviz:table_apply_subset'].activate()
+
+        warning = self._app.plugins['Logger'].history[-1]
+        assert warning['text'] == (
+            f'Combination modes do not apply to table subsets. "{target.label}" '
+            'was updated to match the checked rows.')
+        assert warning['color'] == 'warning'
+        assert list(target.subset_state.indices) == [1]
+
     def test_table_subset_creates_subset(self):
         """Test that applying subset creates a subset in the data collection."""
         toolbar = self.table_viewer.toolbar
@@ -265,6 +494,8 @@ class TestTableViewerTools:
         # A new subset should have been created
         new_subset_count = len(self._app._app.data_collection.subset_groups)
         assert new_subset_count == initial_subset_count + 1
+        group = self._app._app.data_collection.subset_groups[-1]
+        assert any(layer.layer.label == group.label for layer in self.table_viewer.state.layers)
 
     def test_select_table_row_tool_in_image_viewer(self):
         """Test that SelectTableRow tool is available in image viewer when table tool is active."""
@@ -810,6 +1041,7 @@ class TestTableViewerViewerDataColumns:
     def setup_method(self, deconfigged_helper, image_2d_wcs, spectrum1d,
                      sky_coord_only_source_catalog):
         """Set up deconfigged app with images, spectra, dedicated viewers, and a Table."""
+        deconfigged_helper._app.state.dev_mos_loader = True
         # images
         arr = np.arange(10000).reshape((100, 100))
         deconfigged_helper.load(NDData(arr, wcs=image_2d_wcs), data_label='img_a')
@@ -1015,6 +1247,7 @@ class TestTableViewerTwoWaySync:
     @pytest.fixture(autouse=True)
     def setup_method(self, deconfigged_helper, image_2d_wcs, spectrum1d,
                      sky_coord_only_source_catalog):
+        deconfigged_helper._app.state.dev_mos_loader = True
         arr = np.arange(10000).reshape((100, 100))
         deconfigged_helper.load(NDData(arr, wcs=image_2d_wcs), data_label='img_a')
         deconfigged_helper.load(NDData(arr + 1, wcs=image_2d_wcs), data_label='img_b')
@@ -1145,6 +1378,7 @@ class TestTableViewerImageFirstWorkflow:
     @pytest.fixture(autouse=True)
     def setup_method(self, deconfigged_helper, image_2d_wcs,
                      sky_coord_only_source_catalog):
+        deconfigged_helper._app.state.dev_mos_loader = True
         # 1. Load image first — creates the image viewer
         arr = np.arange(10000).reshape((100, 100))
         deconfigged_helper.load(NDData(arr, wcs=image_2d_wcs), data_label='img_a')
@@ -1195,6 +1429,7 @@ class TestTableViewerLateCatalogAttachWorkflow:
     @pytest.fixture(autouse=True)
     def setup_method(self, deconfigged_helper, image_2d_wcs,
                      sky_coord_only_source_catalog):
+        deconfigged_helper._app.state.dev_mos_loader = True
         # 1. Load image first so there is an existing non-table viewer.
         arr = np.arange(10000).reshape((100, 100))
         deconfigged_helper.load(NDData(arr, wcs=image_2d_wcs), data_label='img_a')
@@ -1249,6 +1484,7 @@ class TestTableRowSelectToolBehavior:
 
     @pytest.fixture(autouse=True)
     def setup_method(self, deconfigged_helper, image_2d_wcs, sky_coord_only_source_catalog):
+        deconfigged_helper._app.state.dev_mos_loader = True
         arr = np.arange(10000).reshape((100, 100))
         deconfigged_helper.load(NDData(arr, wcs=image_2d_wcs), data_label='img_a')
 

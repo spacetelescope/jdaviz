@@ -46,7 +46,7 @@ from ipyvue import watch
 __all__ = ['SnackbarQueue', 'enable_hot_reloading', 'bqplot_clear_figure',
            'standardize_metadata', 'ColorCycler', 'alpha_index', 'alpha_index_to_int',
            'get_subset_type', 'cached_uri', 'download_uri_to_path', 'layer_is_2d',
-           'layer_is_2d_or_3d', 'layer_is_image_data', 'layer_is_wcs_only',
+           'layer_is_2d_spectrum', 'layer_is_2d_or_3d', 'layer_is_image_data', 'layer_is_wcs_only',
            'get_wcs_only_layer_labels', 'get_top_layer_index',
            'get_reference_image_data', 'standardize_roman_metadata',
            'wildcard_match', 'cmap_samples', 'glue_colormaps',
@@ -63,19 +63,25 @@ PRIHDR_KEY = '_primary_header'
 COMMENTCARD_KEY = '_fits_comment_card'
 
 JDAVIZ_CONFIGS = ('mosviz', 'specviz', 'specviz2d', 'imviz', 'cubeviz', 'rampviz')
-CONFIGS_WITH_LOADERS = ('deconfigged', 'lcviz',
-                        'specviz', 'specviz2d',
-                        'imviz', 'cubeviz',
-                        'rampviz')
 SPECTRAL_AXIS_COMP_LABELS = ('Wavelength', 'Wave', 'Frequency', 'Energy',
                              'Velocity', 'Wavenumber',
                              'World 0', 'World 1',
                              'Pixel Axis 0 [x]', 'Pixel Axis 1 [x]')
+
+# regular expressions to guess which columns correspond to ra, dec, x, y
+COORD_PATTERNS = {
+    "ra": re.compile(r'^ra$|^ra|ra$|^rightascension$|^rightascension|rightascension$|^right$|^ascension$', re.IGNORECASE), # noqa
+    "dec": re.compile(r'^dec$|^dec|dec$|^declination$|^declination|declination$', re.IGNORECASE), # noqa
+    "x": re.compile(r'^x(pix(el)?)$|^x$|^x', re.IGNORECASE),
+    "y": re.compile(r'^y(pix(el)?)$|^y$|^y', re.IGNORECASE),
+}
+
 COORD_WORDS_TO_EXCLUDE = ['radius', 'radio', 'radial', 'extragalactic',
                           'infrared', 'fraction', 'gradient', 'ratio',
                           'integrated,' 'radian', 'random', 'parallax', 'range',
                           'decade', 'decadal', 'decrement', 'deconvolve',
-                          'err', 'bbox', 'min', 'max', 'error', 'xp']
+                          'err', 'bbox', 'min', 'max', 'error', 'xp', 'ramp',
+                          'rate', 'rays']
 
 
 @contextmanager
@@ -125,13 +131,15 @@ def in_dec_comps(comp):
 
 
 class SnackbarQueue:
-    '''
+    """
     Class that performs the role of VSnackbarQueue, which is not
     implemented in ipyvuetify.
-    '''
+    """
 
     def __init__(self):
         self.queue = deque()
+        # suppress popups but potentially still log to history
+        self.suppress_popups = False
         # track whether we're showing a loading message which won't clear by timeout,
         # but instead requires another message with msg.loading = False to clear
         self.loading = False
@@ -139,20 +147,18 @@ class SnackbarQueue:
         # to give time for the app to load.
         self.first = True
 
-    def put(self, state, logger_plg, msg, history=True, popup=True):
+    def put(self, state, logger_plg, msg, history=True, popup=True, timestamp=None):
         if msg.color not in ['debug', 'info', 'warning', 'error', 'success', None]:
             raise ValueError(f"color ({msg.color}) must be on of: debug, info, warning, error, success")  # noqa
 
+        if timestamp is None:
+            timestamp = time.time()
+
+        if self.suppress_popups:
+            popup = False
+
         if not msg.loading and history and logger_plg is not None:
-            now = time.localtime()
-            timestamp = f'{now.tm_hour}:{now.tm_min:02d}:{now.tm_sec:02d}'
-            new_history = {'time': timestamp, 'text': msg.text,
-                           'color': msg.color, 'traceback': msg.traceback}
-            # for now, we'll hardcode the max length of the stored history
-            if len(logger_plg.history) >= 50:
-                logger_plg.history = logger_plg.history[1:] + [new_history]
-            else:
-                logger_plg.history = logger_plg.history + [new_history]
+            self._add_to_history(logger_plg, msg, timestamp)
 
         if not (popup or msg.loading):
             if self.loading:
@@ -193,6 +199,18 @@ class SnackbarQueue:
             if len(self.queue) == 1:
                 self._write_message(state, msg)
 
+    @staticmethod
+    def _add_to_history(logger_plg, msg, timestamp):
+        t = time.localtime(timestamp)
+        new_history = {'time': f'{t.tm_hour}:{t.tm_min:02d}:{t.tm_sec:02d}',
+                       'timestamp': timestamp, 'text': msg.text,
+                       'color': msg.color, 'traceback': msg.traceback}
+        # for now, we'll hardcode the max length of the stored history
+        if len(logger_plg.history) >= 50:
+            logger_plg.history = logger_plg.history[1:] + [new_history]
+        else:
+            logger_plg.history = logger_plg.history + [new_history]
+
     def close_current_message(self, state):
 
         if self.loading:
@@ -200,7 +218,7 @@ class SnackbarQueue:
             # loading is complete
             return
 
-        # turn off snackbar iteself
+        # turn off snackbar itself
         state.snackbar['show'] = False
 
         if len(self.queue) > 0:
@@ -576,6 +594,12 @@ def _combine_if_annulus(region1, region2, op):
         return CircleAnnulusPixelRegion(center=region1.center,
                                         inner_radius=region2.radius,
                                         outer_radius=region1.radius)
+
+
+def _is_image_spatial_subset(subset):
+    """Whether a spatial subset is defined entirely on 2D data, including WCS-only data."""
+    return (get_subset_type(subset) == 'spatial'
+            and all(att.parent.ndim == 2 for att in subset.subset_state.attributes))
 
 
 def get_subset_type(subset):
@@ -970,6 +994,17 @@ def layer_is_2d(layer):
     # returns True for subclasses of BaseData with ndim=2, both for
     # layers that are WCS-only as well as images containing data:
     return isinstance(layer, BaseData) and layer.ndim == 2
+
+
+def layer_is_2d_spectrum(layer):
+    # returns True for 2D spectrum data (one spectral and one
+    # cross-dispersion axis) rather than a spatial image.
+    if not layer_is_2d(layer):
+        return False
+    if layer.meta.get('_importer') == 'Spectrum2DImporter':
+        return True
+    return any((getattr(comp, '_component_type', None) or '').startswith('spectral_axis')
+               for comp in layer.components)
 
 
 def layer_is_3d(layer):

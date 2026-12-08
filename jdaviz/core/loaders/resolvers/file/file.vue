@@ -14,8 +14,6 @@
     :file_table_populated="file_table_populated"
     :file_cache="file_cache"
     :file_timeout="file_timeout"
-    :target_items="target_items"
-    v-model:target_selected="target_selected"
     :format_items="format_items"
     v-model:format_selected="format_selected"
     :importer_widget="importer_widget"
@@ -33,9 +31,7 @@
       Select a file with data you want to load into this instance of Jdaviz.
     </j-flex-row>
     <j-flex-row v-if="api_hints_enabled">
-      <span class="api-hint">
-        ldr.filepath = '{{ filepath }}'
-      </span>
+      <j-api-hint>ldr.filepath = '{{ filepath }}'</j-api-hint>
     </j-flex-row>
     <jupyter-widget
       v-if="file_chooser_widget && !server_is_remote && !hide_resolver_inputs"

@@ -31,14 +31,10 @@
           <j-tooltip tooltipcontent="add data to viewer">
             <span
               style="cursor: pointer; width: 100%"
-              :class="api_hints_enabled ? 'api-hint' : ''"
               @click="() => {$emit('add-data', data.label)}"
             >
-              {{ api_hints_enabled ?
-                'dm.add_data(\''+data.label+'\')'
-                :
-                data.label
-              }}
+              <j-api-hint v-if="api_hints_enabled">dm.add_data('{{ data.label }}')</j-api-hint>
+              <template v-else>{{ data.label }}</template>
             </span>
           </j-tooltip>
         </div>
@@ -54,7 +50,7 @@
             :tooltipcontent="api_hints_enabled ? '' : 'Create new '+tool.name+' subset'"
           >
             <v-btn
-              icon
+              variant="text"
               @mouseover="() => {hover_api_hint = 'dm.create_subset(\''+tool.name+'\')'}"
               @mouseleave="() => {if (!lock_hover_api_hint) {hover_api_hint = ''}}"
               @click="() => {$emit('create-subset', tool.name)}"

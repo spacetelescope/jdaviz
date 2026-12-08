@@ -74,7 +74,8 @@ from jdaviz.style_registry import PopoutStyleWrapper
 from jdaviz.utils import (
     get_subset_type, is_wcs_only, is_not_wcs_only, wcs_is_spectral,
     _wcs_only_label, layer_is_not_dq as utils_layer_is_not_dq,
-    wildcard_match, CONFIGS_WITH_LOADERS, layer_is_dq as utils_layer_is_dq
+    wildcard_match, layer_is_dq as utils_layer_is_dq, _is_image_spatial_subset,
+    _get_celestial_wcs
 )
 
 
@@ -123,7 +124,7 @@ if 'histogram' not in glue_viewer_registry.members.keys():
         pass
 
 
-def show_widget(widget, loc, title, height=None):  # pragma: no cover
+def show_widget(widget, loc, title, height=None):
     from IPython import get_ipython
     from IPython.display import display
     import ipywidgets as widgets
@@ -144,7 +145,13 @@ def show_widget(widget, loc, title, height=None):  # pragma: no cover
     # Check if the user is running Jdaviz in the correct environments.
     # If not, provide a friendly msg to guide them!
     cur_shell_name = get_ipython().__class__.__name__
-    if cur_shell_name != 'ZMQInteractiveShell':
+    in_solara = False
+    if cur_shell_name == 'FakeIPython':
+        # The command-line app runs in a Solara virtual kernel, whose IPython
+        # shim is also used when opening viewer and plugin popouts.
+        from solara.server.kernel_context import has_current_context
+        in_solara = has_current_context()
+    if cur_shell_name != 'ZMQInteractiveShell' and not in_solara:
         raise RuntimeError("\nYou are currently running Jdaviz from an unsupported "
                            f"shell ({cur_shell_name}). Jdaviz is intended to be run within a "
                            "Jupyter notebook, or directly from the command line.\n\n"
@@ -158,14 +165,14 @@ def show_widget(widget, loc, title, height=None):  # pragma: no cover
     # (used for whether to show the API hints toggle button)
     app_state = getattr(widget, 'state', None) or getattr(getattr(widget, '_app', None), 'state', None)  # noqa
     if app_state is not None and hasattr(app_state, 'in_notebook'):
-        app_state.in_notebook = True
+        app_state.in_notebook = not in_solara
 
     if loc == "inline":
+        # This is used for displaying viewers inline in the notebook
         if height is not None:
             if isinstance(height, int):
                 height = f"{height}px"
             widget = widgets.Box([widget], layout=widgets.Layout(height=height, width="100%"))
-
         display(widget)
 
     elif loc.startswith('sidecar'):
@@ -555,6 +562,12 @@ class FootprintDisplayMixin:
 
 
 class LoadersMixin(VuetifyTemplate, HubListener):
+    """
+    Provide plugin loaders, optionally restricted to importer format names by
+    the plugin's ``loaders_restrict_to_formats`` class attribute.
+    """
+    loaders_restrict_to_formats = None
+
     loader_items = List([]).tag(sync=True)
     loader_selected = Unicode().tag(sync=True)
     loader_panel_ind = Any(None).tag(sync=True)  # None: close, 0: open
@@ -564,8 +577,11 @@ class LoadersMixin(VuetifyTemplate, HubListener):
         if not len(self.loader_items):
             self._update_loader_items()
         from ipywidgets.widgets import widget_serialization
-        loaders = {item['label']: widget_serialization['from_json'](item['widget'], None).user_api
-                   for item in self.loader_items}
+        loaders = {}
+        for item in self.loader_items:
+            loader = widget_serialization['from_json'](item['widget'], None).user_api
+            if loader._obj.is_available(self._app):
+                loaders[item['label']] = loader
         return loaders
 
     @observe('loader_panel_ind')
@@ -598,17 +614,18 @@ class LoadersMixin(VuetifyTemplate, HubListener):
             else:
                 disabled_loaders = []
         for name, Resolver in loader_resolver_registry.members.items():
-            if name in disabled_loaders:
+            if name in disabled_loaders or not Resolver.is_available(self._app):
                 continue
             loader = Resolver(app=self._app,
+                              format=self.loaders_restrict_to_formats,
                               open_callback=open_accordion,
                               close_callback=close_accordion,
-                              set_active_loader_callback=set_active_loader,
-                              restrict_to_target=self._registry_label)
+                              set_active_loader_callback=set_active_loader)
             loader_items.append({
                 'name': name,
                 'label': name,
                 'requires_api_support': loader.requires_api_support,
+                'required_dev_flags': list(Resolver.required_dev_flags),
                 'widget': "IPY_MODEL_" + loader.model_id
             })
         self.loader_items = loader_items
@@ -622,33 +639,88 @@ class LoaderBannerMessagesMixin(VuetifyTemplate):
     """
     loader_message_items = List([]).tag(sync=True)
 
-    def _clear_loader_messages(self):
+    def _clear_loader_messages(self, return_messages=False):
         self.loader_message_items = []
 
-    def _loader_message(self, text, color='error', popup=False, traceback=None, raise_msg=False):
+    def _prepare_message(self, text, color='error', traceback=None, timeout=5000):
+
+        traceback_str = None
+        text_w_traceback = text
+        if traceback is not None:
+            traceback_str = f"{type(traceback).__name__}: {traceback}"
+            # add message to logger with/without broadcasting
+            text_w_traceback += f'; Traceback: {traceback_str}'
+
+        snackbar_msg_w_traceback = SnackbarMessage(text_w_traceback,
+                                                   color=color, sender=self,
+                                                   traceback=traceback, timeout=timeout)
+
+        return traceback_str, snackbar_msg_w_traceback
+
+    def _loader_message(self, text, color='error',
+                        history=False, popup=False, timestamp=None,
+                        traceback=None, raise_msg=False, timeout=5000):
         """
         Report ``text`` to the user through a persistent banner in the loader UI and
         added to the logger without necessarily raising a snackbar.
         """
-        self.loader_message_items = (self.loader_message_items +
-                                     [{'text': text, 'color': color,
-                                       'traceback': f"{type(traceback).__name__}: {traceback}"}])
 
-        # add message to logger with/without broadcasting
-        text_w_traceback = text + (f'; Traceback: {traceback}' if traceback is not None else '')
-        snackbar_msg_w_traceback = SnackbarMessage(text_w_traceback,
-                                                   color=color, sender=self, traceback=traceback)
+        traceback_str, snackbar_msg_w_traceback = self._prepare_message(text, color,
+                                                                        traceback, timeout)
+
+        self.loader_message_items = (self.loader_message_items +
+                                     [{'text': text, 'color': color, 'timestamp': timestamp,
+                                       'traceback': traceback_str}])
+
         self._app.state.snackbar_queue.put(self._app.state,
                                            self._app._jdaviz_helper.plugins['Logger'],
                                            snackbar_msg_w_traceback,
-                                           history=True,
-                                           popup=popup)
+                                           history=history,
+                                           popup=popup,
+                                           timestamp=timestamp)
 
         if raise_msg and color == 'warning':
             warnings.warn(text)
 
         elif raise_msg and color == 'error' and traceback is not None:
             raise traceback
+
+    def _flush_loader_messages(self, popup=False, clear=True):
+        """
+        Flush all loader messages to the logger, (optionally) clear the loader message list, and
+        sort the logger history by timestamp to ensure chronological order.
+
+        Parameters
+        ----------
+        popup : bool, optional
+            Whether replayed messages should be displayed as snackbar popups.
+        clear : bool, optional
+            Whether to clear ``loader_message_items`` after replaying the messages.
+        """
+        logger = self._app._jdaviz_helper.plugins['Logger']
+        for msg in self.loader_message_items:
+            text = msg.get('text', '')
+            color = msg.get('color', 'error')
+            traceback = msg.get('traceback', None)
+            timestamp = msg.get('timestamp', None)
+
+            # Note: we do *not* explicitly protect against duplication because _loader_messages
+            # that have already been added to history are tied to failing states. This may change
+            # in the future.
+            _, snackbar_msg_w_traceback = self._prepare_message(text, color, traceback)
+            self._app.state.snackbar_queue.put(self._app.state,
+                                               logger,
+                                               snackbar_msg_w_traceback,
+                                               history=True,
+                                               popup=popup,
+                                               timestamp=timestamp)
+
+        if clear:
+            self._clear_loader_messages()
+
+        # Sort the logger history by timestamp to ensure chronological order
+        logger.history = sorted(logger.history,
+                                key=lambda entry: entry.get('timestamp', 0))
 
 
 class TemplateMixin(VuetifyTemplate, HubListener, ViewerPropertiesMixin, WithCache):
@@ -689,8 +761,9 @@ class TemplateMixin(VuetifyTemplate, HubListener, ViewerPropertiesMixin, WithCac
             window_features='popup,width=400,height=600'
         )
         self._viewer_callbacks = {}
+        # see _on_viewer_removed for more info on ViewerRemovedMessage usage in subclasses
         self.hub.subscribe(self, ViewerRemovedMessage,
-                           handler=lambda msg: self._remove_viewer_callbacks(msg.viewer_id))
+                           handler=self._on_viewer_removed)
 
         self._app.state.add_callback('show_api_hints', self._update_api_hints_enabled)
         self._update_api_hints_enabled()
@@ -766,6 +839,18 @@ class TemplateMixin(VuetifyTemplate, HubListener, ViewerPropertiesMixin, WithCac
         # assumed destroyed, so we do not need to remove the event callback itself from the viewer)
         self._viewer_callbacks = {k: v for k, v in self._viewer_callbacks.items()
                                   if k.split(':')[0] != viewer_id}
+
+    def _on_viewer_removed(self, msg):
+        """
+        Handler for `~jdaviz.core.events.ViewerRemovedMessage`.
+
+        Subclasses that need to respond to a viewer being removed should override this method
+        and call ``super()._on_viewer_removed(msg)`` rather than subscribing to the message
+        directly. This is because the glue Hub stores a single handler per
+        (subscriber, message class), so any later ``hub.subscribe(self, ViewerRemovedMessage, ...)``
+        call (e.g., in a subclass) would silently replace this subscription (and vice versa).
+        """
+        self._remove_viewer_callbacks(msg.viewer_id)
 
     def _update_api_hints_enabled(self, *args):
         self.api_hints_enabled = self._app.state.show_api_hints
@@ -2377,6 +2462,7 @@ class LayerSelect(SelectPluginComponent):
         # to the init and defined in _is_valid_item()
         self.add_filter('not_spatial_subset_in_profile_viewer')
         self.add_filter('not_spectral_subset_in_image_viewer')
+        self.add_filter('not_subset_with_missing_attributes_in_image_viewer')
 
         self.filter_is_root = is_root
         self.has_children = has_children
@@ -2406,9 +2492,8 @@ class LayerSelect(SelectPluginComponent):
 
     def _on_viewer_renamed_message(self, msg):
         if isinstance(self.viewer, list):
-            for i, viewer in self.viewer:
-                if viewer == msg.old_viewer_ref:
-                    self.viewer[i] = msg.new_viewer_ref
+            self.viewer = [msg.new_viewer_ref if viewer == msg.old_viewer_ref else viewer
+                           for viewer in self.viewer]
         elif self.viewer == msg.old_viewer_ref:
             self.viewer = msg.new_viewer_ref
 
@@ -2454,6 +2539,33 @@ class LayerSelect(SelectPluginComponent):
                 return not isinstance(lyr.subset_state, RangeSubsetState)
 
             return True
+
+        def not_subset_with_missing_attributes_in_image_viewer(lyr):
+            """
+            Guards against a bug where subsets drawn on other viewers with pixel axes
+            (e.g. 2D spectrum viewer) are added to image viewers and vice versa.
+
+            Returns True to keep the layer and False to exclude it. If this filter
+            doesn't apply, the layer is kept (return True). The only exclusion comes
+            from the final line, which checks that every attribute the subset was
+            defined on exists in the layer's data.
+            """
+            # not a subset, so this filter doesn't apply
+            if not hasattr(lyr, 'subset_state'):
+                return True
+
+            # this filter only applies when every selected viewer is an image viewer
+            if not np.all([isinstance(viewer, BqplotImageView) for viewer in self.viewer_objs]):
+                return True
+
+            # the subset state has no attributes to check against the data
+            attributes = getattr(lyr.subset_state, 'attributes', None)
+            if attributes is None:
+                return True
+
+            # keep the subset only if every attribute it was defined on exists
+            # in the layer's data
+            return all(lyr.data.find_component_id(att) is not None for att in attributes)
 
         def is_trace(lyr):
             return 'Trace' in getattr(getattr(lyr, 'data', None), 'meta', [])
@@ -3274,25 +3386,70 @@ class SubsetSelect(SelectPluginComponent):
 
         return self._get_subset_mask()
 
-    def _get_spatial_region(self, dataset, subset=None):
+    def _resolve_wrt_data(self, wrt_data):
+        """
+        Resolve ``wrt_data`` (a data label, a single-element list of labels, or a glue
+        ``Data`` object) to a glue ``Data`` object, or `None` if it can't be resolved
+        to a single entry in the data collection.
+
+        wrt_data mimics the behavior of the ``wrt_data`` argument of various subset methods.
+        """
+        if isinstance(wrt_data, (list, tuple)):
+            wrt_data = wrt_data[0] if len(wrt_data) == 1 else None
+
+        if isinstance(wrt_data, str):
+            dc = self._app.data_collection
+            wrt_data = dc[wrt_data] if wrt_data in dc.labels else None
+
+        return wrt_data
+
+    def _spatial_region_type(self, subset_state, wrt_data=None):
+        """
+        Determine whether ``subset_state`` must be retrieved as a SkyRegion ('sky_region')
+        or can be retrieved as a PixelRegion ('region') for use in the frame of ``wrt_data``.
+
+        When aligned by WCS, the pixel coordinates of a subset are only valid in the frame
+        of the data it's defined on (its parent), so a PixelRegion is only returned if
+        ``wrt_data`` is that parent. Otherwise, a SkyRegion is returned that must be
+        translated through the WCS of the target data.
+        """
+        if self._app._align_by != 'wcs' or subset_state is None:
+            return 'region'
+
+        wrt_data = self._resolve_wrt_data(wrt_data)
+        if (wrt_data is not None
+                and all(att.parent is wrt_data for att in subset_state.attributes)):
+            return 'region'
+
+        return 'sky_region'
+
+    def _get_spatial_region(self, subset=None, wrt_data=None):
         """
         Retrieve the spatial region object for a subset.
 
-        Returns a SkyRegion if in Imviz with WCS alignment, otherwise a PixelRegion.
-        The subset label is stored in the returned region's metadata.
+        Returns a PixelRegion if not aligned by WCS or if the subset is defined on
+        ``wrt_data`` itself, otherwise a SkyRegion. The subset label is stored in
+        the returned region's metadata.
+
+        Parameters
+        ----------
+        subset : str, optional
+            Label of the subset. Defaults to the selected subset.
+        wrt_data : str, list of str, or glue ``Data``, optional
+            Data or data label in whose pixel frame the region will be used.
+            If not provided (or not a single data entry), a SkyRegion is returned
+            whenever aligned by WCS.
         """
         if subset is None:
             subset = self.selected
             subset_state = self.selected_subset_state
         else:
             subset_state = self._get_subset_state(subset)
+
         if subset_state is None:
             return None
 
-        if self._app.config in ('imviz', 'deconfigged') and self._app._align_by == 'wcs':
-            region_type = 'sky_region'
-        else:
-            region_type = 'region'
+        region_type = self._spatial_region_type(subset_state, wrt_data)
 
         reg = self._app.get_subsets(subset_name=subset,
                                     include_sky_region=region_type == 'sky_region',
@@ -3313,8 +3470,9 @@ class SubsetSelect(SelectPluginComponent):
         if np.any([type not in ('spatial', None, False) for type in types]):
             raise TypeError("This action is only supported on spatial-type subsets")
         if self.is_multiselect:
-            return [self._get_spatial_region(dataset=self.dataset.selected, subset=subset) for subset in self.selected]  # noqa
-        return self._get_spatial_region(dataset=self.dataset.selected)
+            return [self._get_spatial_region(subset=subset, wrt_data=self.dataset.selected)
+                    for subset in self.selected]
+        return self._get_spatial_region(subset=self.selected, wrt_data=self.dataset.selected)
 
     def selected_min_max(self, dataset):
         """
@@ -3661,6 +3819,14 @@ class ApertureSubsetSelect(SubsetSelect):
                         'aperture_message': 'no subset selected'}
             return [], [], validity
 
+        if (viewer is not None
+                and getattr(viewer.state.reference_data, 'ndim', None) == 3
+                and any(_is_image_spatial_subset(self._get_subset_state(subset))
+                        for subset in (selected if isinstance(selected, list) else [selected]))):
+            validity = {'is_aperture': False,
+                        'aperture_message': 'image subsets cannot be applied to cubes'}
+            return [], [], validity
+
         # if any of the selected entries are composite, then _get_spatial_region
         # (or selected_spatial_region) will fail.
         if np.any([len(obj) > 1 for obj in objs]):
@@ -3668,14 +3834,18 @@ class ApertureSubsetSelect(SubsetSelect):
                         'aperture_message': 'composite subsets are not supported'}
             return [], [], validity
 
+        # the polygon coordinates are drawn in the pixel frame of the viewer's reference data
+        wrt_data = getattr(getattr(viewer, 'state', None), 'reference_data', None)
         if multiselect or selected != self.selected:
-            # assume first dataset (for retrieving the region object)
-            # but iterate over all subsets
-            spatial_regions = [self._get_spatial_region(dataset=self.dataset.selected[0], subset=subset)  # noqa
+            # iterate over all subsets
+            spatial_regions = [self._get_spatial_region(subset=subset, wrt_data=wrt_data)
                                for subset in selected if subset != self._manual_options]
-        else:
-            # use cached version
+        elif (self._spatial_region_type(self.selected_subset_state, wrt_data)
+              == self._spatial_region_type(self.selected_subset_state, self.dataset.selected)):
+            # the cached version (in the frame of the selected dataset) is valid in this viewer
             spatial_regions = [self.selected_spatial_region]
+        else:
+            spatial_regions = [self._get_spatial_region(subset=self.selected, wrt_data=wrt_data)]
 
         x_coords, y_coords = np.array([]), np.array([])
         for spatial_region in spatial_regions:
@@ -3695,11 +3865,21 @@ class ApertureSubsetSelect(SubsetSelect):
                                     'aperture_message': 'no viewer available'}
                         return [], [], validity
                 wcs = getattr(viewer.state.reference_data, 'coords', None)
+                if getattr(wcs, 'world_n_dim', None) == 3:
+                    # sky region to_pixel requires only the celestial axes of a cube WCS
+                    wcs = _get_celestial_wcs(wcs)
                 if wcs is None:
                     validity = {'is_aperture': False,
                                 'aperture_message': 'invalid wcs'}
                     return [], [], validity
-                pixel_region = spatial_region.to_pixel(wcs)
+
+                try:
+                    pixel_region = spatial_region.to_pixel(wcs)
+                except ValueError:
+                    # the region has no pixel position in this viewer's frame
+                    # (i.e. it lies outside the valid region of the projection),
+                    # so there's nothing to draw here
+                    continue
             roi = regions2roi(pixel_region)
 
             # NOTE: this assumes that we'll apply the same radius factor to all subsets (all will
@@ -3765,9 +3945,16 @@ class ApertureSubsetSelect(SubsetSelect):
             return mask_weights
 
         # Center is reverse coordinates if spectral axis is last
-        center = (self.selected_spatial_region.center.y,
-                  self.selected_spatial_region.center.x)
-        aperture = regions2aperture(self.selected_spatial_region)
+        spatial_region = self.selected_spatial_region
+        if not isinstance(spatial_region, PixelRegion):
+            # when aligned by WCS, selected_spatial_region is a SkyRegion;
+            # retrieve the equivalent pixel region in the frame of the
+            # subset's parent data (the cube) instead
+            spatial_region = self._app.get_subsets(subset_name=self.selected,
+                                                   spatial_only=True)[0]['region']
+        center = (spatial_region.center.y,
+                  spatial_region.center.x)
+        aperture = regions2aperture(spatial_region)
         if slice_axis == 2:
             aperture.positions = center
 
@@ -4992,6 +5179,9 @@ class DatasetSelect(SelectPluginComponent):
         def is_catalog(data):
             return is_source_catalog_table(data) or is_spectral_lines_list_table(data) or is_generic_table(data)  # noqa
 
+        def not_catalog(data):
+            return not is_catalog(data)
+
         def is_catalog_or_image_not_spectrum(data):
             return is_catalog(data) or is_image_not_spectrum(data)
 
@@ -5232,6 +5422,27 @@ class AutoTextField(BasePluginComponent):
     def map_value(self, attr, value):
         # Apply return_unique_name when setting default if unique_in_data_collection is True
         if attr == 'default' and self._unique_in_data_collection and value:
+            if getattr(self._plugin, 'data_label_is_prefix', False):
+                suffices = getattr(self._plugin, 'data_label_suffices', [])
+                if suffices:
+                    existing_labels = self._app.data_collection.labels
+                    if any(f'{value}{suffix}' in existing_labels for suffix in suffices):
+                        duplicate_numbers = []
+                        for existing_label in existing_labels:
+                            for suffix in suffices:
+                                match = re.fullmatch(
+                                    rf'{re.escape(value)} \((\d+)\){re.escape(suffix)}',
+                                    existing_label)
+                                if match:
+                                    duplicate_numbers.append(int(match.group(1)))
+
+                        number = max(duplicate_numbers, default=0) + 1
+                        candidate = f'{value} ({number})'
+                        while any(f'{candidate}{suffix}' in existing_labels
+                                  for suffix in suffices):
+                            number += 1
+                            candidate = f'{value} ({number})'
+                        return candidate
             return self._app.return_unique_name(value)
         return value
 
@@ -5609,7 +5820,7 @@ class AddResults(BasePluginComponent):
 
         # Use loader when format is provided, ensures component types are set consistently
         # by importers. Mosviz still uses app.add_data(), as does the sonify_data plugin.
-        if self._app.config in CONFIGS_WITH_LOADERS and format is not None:
+        if self._app.config != 'mosviz' and format is not None:
             self._app._jdaviz_helper.load(data_item,
                                           loader='object', format=format,
                                           data_label=label, viewer=load_kwargs.pop('viewer', []),
@@ -6430,7 +6641,10 @@ class Table(PluginSubcomponent):
         self._all_items = all_items
         self.server_items_length = len(all_items)
         self.table_options = {**self.table_options, 'page': 1}
-        self._push_current_page()
+        if self.server_pagination:
+            self._push_current_page()
+        else:
+            self.items = all_items
 
     def set_all_items_from_table(self, table):
         """
@@ -6496,7 +6710,7 @@ class Table(PluginSubcomponent):
         # Also link api_hints_enabled to the ObjectResolver so it respects the app toggle
         link((self._plugin, 'api_hints_enabled'), (self._object_loader, 'api_hints_enabled'))
         # Set api_hints_obj to reflect the table path (e.g., plg.table)
-        self.api_hints_obj = f"{self._plugin.api_hints_obj}.{self._table_name}"
+        self.api_hints_obj = f"plg.{self._table_name}"
 
     @observe('loader_panel_ind')
     def _loader_panel_ind_changed(self, change):

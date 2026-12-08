@@ -20,8 +20,61 @@ def test_viewer_creator_relevance(deconfigged_helper, spectrum1d, spectrum2d):
 def test_viewer_creation(deconfigged_helper, spectrum1d):
     deconfigged_helper.load(spectrum1d, format='1D Spectrum')
     assert len(deconfigged_helper.viewers) == 1
-    deconfigged_helper.new_viewers['1D Spectrum']()
+    created = deconfigged_helper.new_viewers['1D Spectrum']()
     assert len(deconfigged_helper.viewers) == 2
+    viewer = created._obj.glue_viewer
+    assert deconfigged_helper.viewers[viewer.reference]._obj is created._obj
+    assert deconfigged_helper._app._viewer_item_by_id(viewer.reference_id)['widget'] == (
+        'IPY_MODEL_' + created._obj.model_id)
+
+
+@pytest.mark.parametrize('axis', ['xatt', 'yatt'])
+@pytest.mark.parametrize(('selected', 'expected'), [
+    ([], []),
+    (['table1'], ['ID', 'shared_x', 'shared_y', 'unique1']),
+    (['table2'], ['ID', 'shared_x', 'shared_y', 'unique2']),
+    (['table1', 'table2'], ['ID', 'shared_x', 'shared_y']),
+    (['table2', 'table1'], ['ID', 'shared_x', 'shared_y']),
+])
+def test_scatter_viewer_creator_attribute_choices(deconfigged_helper, axis, selected, expected):
+    """Axis choices must be the intersection of the selected datasets' columns."""
+    table1 = Table({'shared_x': [1, 2], 'shared_y': [3, 4], 'unique1': [5, 6]})
+    table2 = Table({'shared_x': [7, 8], 'shared_y': [9, 10], 'unique2': [11, 12]})
+    for label, table in [('table1', table1), ('table2', table2)]:
+        deconfigged_helper.load(table, format='Generic Catalog', data_label=label,
+                                col_other=table.colnames)
+
+    vc = deconfigged_helper.new_viewers['Scatter']
+    # Start with both selected to also exercise removing datasets and clearing choices.
+    vc.dataset = ['table1', 'table2']
+    vc.dataset = selected
+
+    # The catalog importer adds an ID column to both tables.
+    assert sorted(getattr(vc, axis).choices) == expected
+
+
+@pytest.mark.parametrize('axis', ['xatt', 'yatt'])
+def test_scatter_viewer_creator_attribute_selection(deconfigged_helper, axis):
+    for label, unique in [('table1', 'unique1'), ('table2', 'unique2')]:
+        table = Table({'shared_x': [1, 2], 'shared_y': [3, 4], unique: [5, 6]})
+        deconfigged_helper.load(table, format='Generic Catalog', data_label=label,
+                                col_other=table.colnames)
+
+    vc = deconfigged_helper.new_viewers['Scatter']
+    vc.dataset = ['table1']
+    att = getattr(vc, axis)
+    att.selected = 'unique1'
+
+    vc.dataset = ['table1', 'table2']
+    assert att.selected in att.choices
+    assert att.selected != 'unique1'
+
+    att.selected = 'shared_y'
+    vc.dataset = ['table2']
+    assert att.selected == 'shared_y'
+
+    vc.dataset = []
+    assert att.selected == ''
 
 
 class TestViewerCreatorObject:
@@ -208,9 +261,11 @@ class TestViewerCreatorObject:
         self.dcf_helper.load(catalog, format='Source Catalog')
 
         new_viewers_set = set(self.dcf_helper.new_viewers.keys())
-        assert new_viewers_set == {'1D Spectrum', '2D Spectrum', '3D Spectrum',
-                                   'Image', 'Histogram', 'Scatter',
-                                   'Source Catalog Table'}
+        viewers_set = {'1D Spectrum', '2D Spectrum', '3D Spectrum',
+                       'Image', 'Histogram', 'Scatter',
+                       'Source Catalog Table'}
+        # LCViz (if included) has an extra target pixel file (TPF) viewer
+        assert viewers_set.issubset(new_viewers_set)
 
         existing_viewers = set(self.dcf_helper.viewers)
         created = {}

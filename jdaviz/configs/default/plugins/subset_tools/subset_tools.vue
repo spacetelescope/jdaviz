@@ -15,13 +15,11 @@
       v-model:loader_selected="loader_selected"
       :api_hints_enabled="api_hints_enabled"
       :api_hints_obj="api_hints_obj"
-      style="margin-bottom: 12px"
+      style="margin-bottom: 24px"
     ></plugin-loaders-panel>
 
     <j-flex-row v-if="api_hints_enabled && config === 'imviz'">
-      <span class="api-hint">
-        plg.subset.multiselect = {{ boolToString(multiselect) }}
-      </span>
+      <j-api-hint>plg.subset.multiselect = {{ boolToString(multiselect) }}</j-api-hint>
     </j-flex-row>
     <j-flex-row v-if="config === 'imviz'">
       <div style="width: calc(100% - 32px)">
@@ -29,7 +27,7 @@
       <div style="width: 32px">
         <j-tooltip tooltipcontent="Multiselect for recentering subsets">
           <v-btn
-            icon
+            variant="text"
             style="opacity: 0.7"
             @click="() => {multiselect = !multiselect}"
           >
@@ -65,13 +63,12 @@
     </v-row>
 
     <j-flex-row v-if="api_hints_enabled" style="margin-top: -12px">
-      <span class="api-hint">
-        plg.combination_mode = '{{ combination_mode_selected }}'
-      </span>
+      <j-api-hint>plg.combination_mode = '{{ combination_mode_selected }}'</j-api-hint>
     </j-flex-row>
 
     <!-- Sub-plugin for recentering of spatial subset (Imviz only) -->
-    <j-flex-row v-if="(config=='imviz' || config=='deconfigged') && is_centerable">
+    <j-flex-row v-if="(config=='imviz' || config=='deconfigged') && is_centerable && recenter_dataset_items.length > 0"
+                style="padding-top: 16px">
       <v-expansion-panels accordion v-model="subplugins_opened">
         <v-expansion-panel>
           <v-expansion-panel-title >
@@ -95,11 +92,8 @@
                   @click="recenter_subset"
                   :class="api_hints_enabled ? 'api-hint' : null"
                 >
-                  {{ api_hints_enabled ?
-                    'plg.recenter()'
-                    :
-                    'Recenter'
-                  }}
+                  <j-api-hint v-if="api_hints_enabled">plg.recenter()</j-api-hint>
+                  <template v-else>Recenter</template>
                 </v-btn>
               </j-tooltip>
             </j-flex-row>
@@ -109,7 +103,7 @@
     </j-flex-row>
 
     <!-- Show all subregions of a subset, including Glue state and subset type. -->
-    <div v-for="(region, index) in subset_definitions">
+    <div v-for="(region, index) in subset_definitions" style="padding-top: 16px">
       <j-plugin-section-header style="margin: 0px; margin-left: -12px; text-align: left; font-size: larger; font-weight: bold">
        Subregion {{ index }}</j-plugin-section-header>
       <j-flex-row class="row-no-outside-padding">
@@ -174,8 +168,10 @@
     </div>
 
       <j-flex-row v-if="!multiselect" justify="end" no-gutters>
+        <!-- NOTE: can_freeze is only currently true if lcviz is imported -->
         <j-tooltip v-if="can_freeze" tooltipcontent="Freeze subset to a mask on the underlying data entries">
           <plugin-action-button
+            :disabled="subset_selected === 'Create New' || subset_types.includes('Mask')"
             :results_isolated_to_plugin="false"
             @click="freeze_subset"
           >
@@ -197,7 +193,7 @@
           </plugin-action-button>
         </j-tooltip>
         <plugin-action-button
-          :disabled="subset_selected === 'Create New'"
+          :disabled="subset_selected === 'Create New' || subset_types.includes('Table Selection') || subset_types.includes('Mask')"
           :results_isolated_to_plugin="false"
           @click="update_subset"
         >

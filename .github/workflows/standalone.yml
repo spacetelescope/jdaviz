@@ -23,15 +23,17 @@ jobs:
       matrix:
         os: [ubuntu-22.04, windows-latest]
     steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0
 
-    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v5.6.0
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
+        # PySide6 6.12 is incompatible with Python 3.15+ lazy imports (see #4574).
+        # Check PySide6 compatibility before moving the standalone build to 3.15+.
         python-version: "3.12"
 
-    - uses: ConorMacBride/install-package@v1
+    - uses: ConorMacBride/install-package@3e7ad059e07782ee54fa35f827df52aae0626f30 # v1.1.0
       with:
           # mirrored from glue-qt
           #  https://github.com/glue-viz/glue-qt/blob/main/.github/workflows/ci_workflows.yml
@@ -42,7 +44,10 @@ jobs:
           apt: '^libxcb.*-dev libxkbcommon-x11-dev libegl1-mesa libopenblas-dev libhdf5-dev'
 
     - name: Setup headless display
-      uses: pyvista/setup-headless-display-action@v5
+      uses: pyvista/setup-headless-display-action@10e6efb97af3cd1523828f0e22c39f0e4567f3e4 # v5.2.0
+
+    - name: Install pysiaf
+      run: pip install pysiaf
 
     - name: Install jdaviz
       run: pip install ".[test,qt]"
@@ -64,7 +69,7 @@ jobs:
         ASTROPY_ALLOW_INTERNET: "False"
       run: |
         # Start the app in the background so it immediately returns
-        ./standalone/dist/jdaviz/jdaviz-cli --port 8765 &
+        ./standalone/dist/jdaviz/jdaviz-cli --port 8765 --browser none &
         
     - name: Install playwright
       run: (pip install playwright; playwright install chromium)
@@ -73,10 +78,9 @@ jobs:
       run: pip install pytest-playwright
 
     - name: Wait for Solara to get online
-      uses: ifaxity/wait-on-action@a7d13170ec542bdca4ef8ac4b15e9c6aa00a6866  # v1.2.1
+      uses: ifaxity/wait-on-action@a7d13170ec542bdca4ef8ac4b15e9c6aa00a6866 # v1.2.1
       with:
         resource: tcp:8765
-        delay: 20000
         timeout: 60000
 
     - name: Test standalone
@@ -84,14 +88,14 @@ jobs:
 
     - name: Upload Test artifacts
       if: github.event_name != 'pull_request'
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: test-results-${{ contains(matrix.os, 'windows') && 'windows' || 'ubuntu' }}
         path: standalone/test-results
 
     - name: Upload jdaviz standalone (non-OSX)
       if: github.event_name != 'pull_request'
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: jdaviz-standalone-${{ contains(matrix.os, 'windows') && 'windows' || 'ubuntu' }}
         path: |
@@ -103,23 +107,28 @@ jobs:
     if: (github.repository == 'spacetelescope/jdaviz' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'Build standalone')))
     strategy:
       matrix:
-        os: [macos-14]
+        os: [macos-latest]
     steps:
     # osx signing based on https://melatonin.dev/blog/how-to-code-sign-and-notarize-macos-audio-plugins-in-ci/
     - name: Import Certificates (macOS)
-      uses: apple-actions/import-codesign-certs@5142e029c445c10ffc7149d172e540235a065466  # v7.0.0
-      if: ${{ matrix.os == 'macos-14' }}
+      uses: apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0
+      if: ${{ matrix.os == 'macos-latest' }}
       with:
         p12-file-base64: ${{ secrets.DEV_ID_APP_CERT }}
         p12-password: ${{ secrets.DEV_ID_APP_PASSWORD }}
 
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0
 
-    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v5.6.0
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
+        # PySide6 6.12 is incompatible with Python 3.15+ lazy imports (see #4574).
+        # Check PySide6 compatibility before moving the standalone build to 3.15+.
         python-version: "3.12"
+
+    - name: Install pysiaf
+      run: pip install pysiaf
 
     - name: Install jdaviz
       run: pip install ".[test,qt]"
@@ -133,17 +142,17 @@ jobs:
       run: (cd standalone; pyinstaller ./jdaviz.spec)
 
     - name: Codesign (OSX)
-      if: ${{ matrix.os == 'macos-14' }}
+      if: ${{ matrix.os == 'macos-latest' }}
       run: |
         cd standalone/dist
-        codesign --deep --force --options=runtime --entitlements ../entitlements.plist --sign ${{ secrets.DEVELOPER_ID_APPLICATION }} --timestamp jdaviz.app
+        codesign --deep --force --options=runtime --entitlements ../entitlements.plist --sign ${{ secrets.DEVELOPER_ID_APPLICATION }} --timestamp Jdaviz.app
 
     - name: Install dmgbuild
-      run: pip install dmgbuild 
+      run: pip install dmgbuild==1.6.7
           
     - name: Create dmg (OSX)
       # if we do not call always() GHA will && with success()
-      if: ${{ always() && (matrix.os == 'macos-14') }}
+      if: ${{ always() && (matrix.os == 'macos-latest') }}
       # it seems ditto (not zip) should be used in combination with notarization
       # see https://developer.apple.com/forums/thread/116831
       # but dmg also works
@@ -151,33 +160,33 @@ jobs:
       run: |
         rm -rf standalone/dist/jdaviz
         dmgbuild -s standalone/dmgbuild_settings.py -D app=standalone/dist/Jdaviz.app "Jdaviz" standalone/dist/Jdaviz.dmg
-        # hdiutil create -volname "Jdaviz" -srcfolder standalone/dist -ov -format UDZO standalone/dist/jdaviz.dmg
     
     - name: Notary step + stapling (OSX)
-      if: ${{ matrix.os == 'macos-14' }}
+      if: ${{ matrix.os == 'macos-latest' }}
       run: |
-        output=$(xcrun notarytool submit standalone/dist/jdaviz.dmg --apple-id ${{ secrets.NOTARIZATION_USERNAME }} --team-id ${{ secrets.TEAM_ID }} --wait --password ${{ secrets.NOTARIZATION_PASSWORD }}) || true
+        output=$(xcrun notarytool submit standalone/dist/Jdaviz.dmg --apple-id ${{ secrets.NOTARIZATION_USERNAME }} --team-id ${{ secrets.TEAM_ID }} --wait --password ${{ secrets.NOTARIZATION_PASSWORD }}) || true
         echo "$output"
         uuid=$(echo "$output" | awk -F '[ :]+' '/id:/ {print $3; exit}')
         echo "UUID: $uuid"
         if [[ $output == *"status: Accepted"* ]]; then
           echo "Great, notarization succeeded, staple it!"
-          xcrun stapler staple standalone/dist/jdaviz.dmg
+          xcrun stapler staple standalone/dist/Jdaviz.dmg
+          xcrun stapler staple standalone/dist/Jdaviz.app
         else
           echo "Log output for failed notarization: $uuid"
           xcrun notarytool log --apple-id ${{ secrets.NOTARIZATION_USERNAME }} --team-id ${{ secrets.TEAM_ID }} --password ${{ secrets.NOTARIZATION_PASSWORD }} $uuid || true
         fi
 
     - name: Validate app (OSX)
-      if: ${{ matrix.os == 'macos-14' }}
+      if: ${{ matrix.os == 'macos-latest' }}
       run: |
-        spctl -a -vvv -t execute standalone/dist/jdaviz.app
+        spctl -a -vvv -t execute standalone/dist/Jdaviz.app
 
     - name: Run jdaviz cmd in background
-      if: ${{ matrix.os == 'macos-14' }}
+      if: ${{ matrix.os == 'macos-latest' }}
       env:
         ASTROPY_ALLOW_INTERNET: "False"
-      run: ./standalone/dist/jdaviz.app/Contents/MacOS/jdaviz-cli --port=8765 &
+      run: ./standalone/dist/Jdaviz.app/Contents/MacOS/jdaviz-cli --port=8765 --browser none &
 
     - name: Install playwright
       run: (pip install playwright; playwright install chromium)
@@ -186,7 +195,7 @@ jobs:
       run: pip install pytest-playwright
 
     - name: Wait for Solara to get online
-      uses: ifaxity/wait-on-action@a7d13170ec542bdca4ef8ac4b15e9c6aa00a6866  # v1.2.1
+      uses: ifaxity/wait-on-action@a7d13170ec542bdca4ef8ac4b15e9c6aa00a6866 # v1.2.1
       with:
         resource: tcp:8765
         timeout: 60000
@@ -196,14 +205,14 @@ jobs:
 
     - name: Upload Test artifacts
       if: always()
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: test-results-macosx
         path: standalone/test-results
 
     - name: Upload jdaviz standalone (OSX)
-      if: ${{ always() && (matrix.os == 'macos-14') }}
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+      if: ${{ always() && (matrix.os == 'macos-latest') }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: jdaviz-standlone-macosx
         path: standalone/dist/Jdaviz.dmg
