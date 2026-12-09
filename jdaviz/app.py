@@ -367,7 +367,8 @@ class ApplicationState(State):
     # PRs to add to changelog when removing dev_spectral_lines dev-flag:
     # line list database loader: #4305, #4314, #4319, #4386, #4401
     # - Add consolidated emission line list and ability to query database in API. [#4314, 4330]
-    # line list plugin: #4375
+    # - line list plugin: #4375
+    # - plotting spectral lines: #4475
     dev_spectral_lines = CallbackProperty(
         False, docstring='Whether to enable developer mode for the Spectral Lines plugin')
     # PRs to add to changelog when removing dev_mos_loader dev-flag: 4357
