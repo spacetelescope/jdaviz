@@ -50,6 +50,8 @@ Bug Fixes
 
 - Add ability for loaders to load region.Region subsets. [#4588]
 
+- Bump solara pin to fix sidebar tray width when running in the solara context. [#4593]
+
 Mosviz
 ^^^^^^
 
