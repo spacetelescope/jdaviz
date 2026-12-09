@@ -14,7 +14,7 @@ from jdaviz.configs.specviz.plugins.viewers import Spectrum1DViewer
 
 @pytest.fixture
 def line_helper(deconfigged_helper):
-    deconfigged_helper._app.state.dev_spectral_lines_plugin = True
+    deconfigged_helper._app.state.dev_spectral_lines = True
     return deconfigged_helper
 
 

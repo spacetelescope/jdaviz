@@ -1,5 +1,4 @@
 from glue.core.component import Component
-from glue.core.component_id import ComponentID
 from glue.core.message import (ComponentsChangedMessage, DataCollectionAddMessage,
                                DataCollectionDeleteMessage, NumericalDataChangedMessage)
 from traitlets import List, Unicode, observe
@@ -184,7 +183,7 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
         self._track_component_column(data, col_name)
         if cid is None:
             # IDs belong to this table, not the helper's global label-based cache.
-            data.add_component(Component(values, units=units), ComponentID(col_name))
+            data.add_component(Component(values, units=units), col_name)
         else:
             data.get_component(cid).units = units
             data.update_components({cid: values})

@@ -203,6 +203,7 @@ def test_components_all_importer_tables(deconfigged_helper, monkeypatch):
     from jdaviz.core import spectral_line_layers
 
     app = deconfigged_helper._app
+    app.state.dev_spectral_lines = True
     plugin = app.get_tray_item_from_name('g-spectral-lines')
     sync_calls = []
     rename_calls = []
