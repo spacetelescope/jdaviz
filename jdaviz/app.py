@@ -370,7 +370,7 @@ class ApplicationState(State):
     # line list plugin: #4375
     dev_spectral_lines = CallbackProperty(
         False, docstring='Whether to enable developer mode for the Spectral Lines plugin')
-    # PRs to add to changelog when removing dev_mos_loader dev-flag: 4357
+    # PRs to add to changelog when removing dev_mos_loader dev-flag: #4357, #4583
     dev_mos_loader = CallbackProperty(
         False, docstring='Whether to enable developer mode for the MOS loader')
 

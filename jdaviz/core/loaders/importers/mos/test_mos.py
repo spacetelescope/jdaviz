@@ -2,14 +2,44 @@ import numpy as np
 import pytest
 from astropy import units as u
 from astropy.io import fits
-from astropy.table import Table
+from astropy.table import QTable, Table
 from specutils import Spectrum
 
 from jdaviz.core.loaders.importers.mos import mos
 from jdaviz.core.loaders.importers.mos.mos import MOSImporter
+from jdaviz.utils import in_dec_comps, in_ra_comps
 
 
-class TestMOSImporter:
+def _write_x1d(path, **header):
+    """
+    Write a tabular 1D spectrum to ``path`` with ``header`` added to the table
+    extension (where JWST stores e.g. ``SOURCEID``, ``SRCRA`` and ``SRCDEC``).
+    """
+    table = QTable({'wavelength': np.arange(1, 11) * u.um,
+                    'flux': np.arange(1, 11) * u.Jy})
+    hdu = fits.table_to_hdu(table)
+    hdu.header.update(header)
+    fits.HDUList([fits.PrimaryHDU(), hdu]).writeto(path)
+
+
+class _MOSDirTests:
+    """
+    Shared setup for tests that import a ``mos_dir`` fixture (defined by each
+    subclass). Not collected by pytest since the name doesn't start with 'test'.
+    """
+    @pytest.fixture(autouse=True)
+    def _setup(self, deconfigged_helper, mos_dir):
+        self.helper = deconfigged_helper
+        self.helper._app.state.dev_mos_loader = True
+        self.mos_dir = mos_dir
+
+    def _loader_for_mos_dir(self, path=None):
+        ldr = self.helper.loaders['file']
+        ldr.filepath = str(path or self.mos_dir)
+        return ldr
+
+
+class TestMOSImporter(_MOSDirTests):
     """
     Tests for the MOS importer that all share a single on-disk MOS directory.
     """
@@ -52,17 +82,6 @@ class TestMOSImporter:
         transposed_mos_spectrum2d_as_hdulist.writeto(path / 'transposed_s2d.fits')
 
         return path
-
-    @pytest.fixture(autouse=True)
-    def _setup(self, deconfigged_helper, mos_dir):
-        self.helper = deconfigged_helper
-        self.helper._app.state.dev_mos_loader = True
-        self.mos_dir = mos_dir
-
-    def _loader_for_mos_dir(self):
-        ldr = self.helper.loaders['file']
-        ldr.filepath = str(self.mos_dir)
-        return ldr
 
     def _assert_visible(self, viewer_label, expected):
         """
@@ -202,6 +221,27 @@ class TestMOSImporter:
             assert [label for label, visible in drawn.items() if visible] == [
                 label for label in [visible_label] if label in drawn]
 
+    def test_data_label_suffices_strip_directory_name(self, tmp_path):
+        """
+        A leading directory name is stripped from the per-file suffix (since it is
+        already the default data-label prefix), but only at a separator boundary.
+        """
+        dir_path = tmp_path / 'jw01234'
+        dir_path.mkdir()
+        for filename in ('jw01234_s001_x1d.fits',  # stripped at '_'
+                         'jw01234-o001_x1d.fits',  # stripped at '-'
+                         'jw01234_s002_x1d.fits.gz',  # stripped after removing extension
+                         'jw012345_x1d.fits',  # partial match, left intact
+                         'other_x1d.fits'):  # no match, left intact
+            fits.PrimaryHDU(np.arange(10.)).writeto(dir_path / filename)
+
+        importer = self._loader_for_mos_dir(dir_path).importer._obj
+        assert importer.data_label_value == 'jw01234'
+        assert set(importer.data_label_suffices) == {
+            '_s001_x1d', '_o001_x1d', '_s002_x1d', '_jw012345_x1d', '_other_x1d',
+            # no catalog in the directory, so one is expected to be built from the input
+            '_catalog'}
+
     def test_reimport_into_existing_viewers(self):
         """
         Re-importing a directory into the viewers created by an earlier import must
@@ -294,6 +334,102 @@ class TestMOSImporter:
                     for msg in importer.loader_message_items])
 
 
+class TestMOSCatalogFromInput(_MOSDirTests):
+    """
+    Tests for building a source catalog from the imported data when the MOS
+    directory doesn't provide one.
+    """
+    @pytest.fixture(scope='class')
+    @classmethod
+    def mos_dir(cls, tmp_path_factory):
+        path = tmp_path_factory.mktemp('mos_catalog_root') / 'mos_no_cat'
+        path.mkdir()
+
+        # source 101 has two spectra and should only appear once in the catalog
+        _write_x1d(path / 'jw00000_x1d.fits', SOURCEID=101, SRCRA=10.0, SRCDEC=-5.0)
+        _write_x1d(path / 'jw00001_x1d.fits', SOURCEID=101, SRCRA=10.0, SRCDEC=-5.0)
+        # without SRCRA/SRCDEC, fall back on other RA/Dec-like keywords, skipping
+        # any without numeric values
+        _write_x1d(path / 'jw00002_x1d.fits', SOURCEID=102, RADESYS='ICRS',
+                   RA_OBJ=20.0, DEC_OBJ=5.0)
+        # sources without a position or ID won't be placed in the catalog
+        _write_x1d(path / 'jw00003_x1d.fits', SOURCEID=103)
+        _write_x1d(path / 'jw00004_x1d.fits', SRCRA=30.0, SRCDEC=15.0)
+        return path
+
+    def test_catalog_built_from_metadata(self):
+        ldr = self._loader_for_mos_dir()
+        importer = ldr.importer._obj
+        ldr.load()
+        assert importer.data_label_suffices[-1] == '_catalog'
+
+        dc = self.helper._app.data_collection
+        catalog = dc['mos_no_cat_catalog'].get_object(QTable)
+        assert list(catalog['ID']) == [101, 102]
+        np.testing.assert_allclose(catalog['RA'].to_value(u.deg), [10.0, 20.0])
+        np.testing.assert_allclose(catalog['DEC'].to_value(u.deg), [-5.0, 5.0])
+
+        # building the catalog doesn't result in a failure
+        assert not any(item['color'] in ('error', 'warning')
+                       for item in importer.loader_message_items)
+
+        # only the imported entries contribute to the catalog
+        catalog = importer._build_catalog_from_input(
+            {'1D Spectrum': ['mos_no_cat_jw00002_x1d', 'mos_no_cat_jw00003_x1d']})
+        assert list(catalog['ID']) == [102]
+
+    @pytest.mark.parametrize('catalog_viewer', ['Source Catalog Table', 'My Catalog', None])
+    def test_catalog_viewer_selection_respected(self, catalog_viewer):
+        """
+        The built catalog is loaded into the selected viewer, the default new
+        viewer, a renamed new viewer, or no viewer at all.
+        """
+        ldr = self._loader_for_mos_dir()
+        viewer_select = ldr.importer._obj.viewer_catalog
+        assert viewer_select.create_new.selected == 'Source Catalog Table'
+        if catalog_viewer is None:
+            viewer_select.create_new.selected = ''
+            viewer_select.selected = []
+        else:
+            viewer_select.new_label.value = catalog_viewer
+        ldr.load()
+
+        assert 'mos_no_cat_catalog' in [data.label for data in self.helper._app.data_collection]
+        expected_viewers = {'1D Spectrum'} | ({catalog_viewer} - {None})
+        assert set(self.helper.viewers.keys()) == expected_viewers
+        if catalog_viewer is not None:
+            assert self.helper.viewers[catalog_viewer].data_menu.data_labels_loaded == [
+                'mos_no_cat_catalog']
+
+    @pytest.mark.parametrize('build_fails', [False, True])
+    def test_no_catalog_loaded(self, monkeypatch, tmp_path, build_fails):
+        """
+        If no catalog can be built (no source IDs) or building it fails, the spectra
+        are still imported, the summary is still reported, and no (empty) catalog
+        viewer is created.
+        """
+        no_source_ids_dir = tmp_path / 'no_source_ids'
+        no_source_ids_dir.mkdir()
+        _write_x1d(no_source_ids_dir / 'jw00000_x1d.fits', SRCRA=10.0, SRCDEC=-5.0)
+
+        if build_fails:
+            def _raise(*args, **kwargs):
+                raise RuntimeError('boom')
+            monkeypatch.setattr(MOSImporter, '_build_catalog_from_input', _raise)
+
+        ldr = self._loader_for_mos_dir(no_source_ids_dir)
+        importer = ldr.importer._obj
+        ldr.load()
+
+        labels = [data.label for data in self.helper._app.data_collection]
+        assert labels == ['no_source_ids_jw00000_x1d']
+        assert list(self.helper.viewers.keys()) == ['1D Spectrum']
+
+        texts = [item['text'] for item in importer.loader_message_items]
+        assert ('Failed to build source catalog from imported data: boom' in texts) == build_fails
+        assert '1 files imported.' in texts
+
+
 class TestIterInputFiles:
     """
     Tests for the directory walk used to discover MOS products, all sharing one
@@ -338,3 +474,20 @@ class TestIterInputFiles:
 
         paths = [path for path, _ in results]
         assert paths == sorted(paths)
+
+
+def test_get_meta_coord():
+    # Test that preferred key takes priority over fallbacks
+    assert MOSImporter._get_meta_coord(
+        {'SRCRA': 10.0, 'RA_OBJ': 20.0}, 'SRCRA', in_ra_comps) == 10.0
+
+    # Test that numeric strings are converted to float
+    assert MOSImporter._get_meta_coord(
+        {'SRCDEC': '-5.5'}, 'SRCDEC', in_dec_comps) == -5.5
+
+    # Test that non-numeric values are skipped in favor of fallback candidates
+    assert MOSImporter._get_meta_coord(
+        {'SRCRA': 'unknown', 'RA_OBJ': 20.0}, 'SRCRA', in_ra_comps) == 20.0
+
+    # Test that None is returned when no suitable value exists
+    assert MOSImporter._get_meta_coord({}, 'SRCRA', in_ra_comps) is None
