@@ -98,7 +98,7 @@ class TestSubsetImporter:
 
         importer = self.generate_importer(circle_region)
         assert importer._check_is_valid() == ''
-        
+
         importer = self.generate_importer(regions_input)
         assert importer._check_is_valid() == ''
 
@@ -107,7 +107,8 @@ class TestSubsetImporter:
 
         # Non-Region/SpectralRegion input
         importer = self.generate_importer('not a region')
-        assert importer._check_is_valid() == 'Input must be a Region, Regions, or SpectralRegion object.'
+        msg = 'Input must be a Region, Regions, or SpectralRegion object.'
+        assert importer._check_is_valid() == msg
 
         # When Subset Tools plugin is not available
         from jdaviz.configs.deconfigged.helper import App as DeconfiggedApp

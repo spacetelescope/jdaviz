@@ -665,7 +665,10 @@ class Footprints(PluginTemplateMixin, ViewerSelectMixin,
             else:  # TODO: support path objects?
                 self.preset.import_file(region)
         else:
-            raise TypeError("region must be a regions.Region, regions.Regions object, STC-S string, or file path")
+            raise TypeError(
+                "region must be a regions.Region, regions.Regions object, "
+                "STC-S string, or file path"
+                )
         # _preset_args_changed was probably already triggered by from_file traitlet changing, but
         # that may have been before the file was fully parsed and available from preset.selected_obj
         self._preset_args_changed()
