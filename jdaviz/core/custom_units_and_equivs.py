@@ -9,6 +9,7 @@ PIX2 = u.pix * u.pix
 MJy2_sr2 = u.def_unit('(MJy/sr)^2', represents=(u.MJy / u.sr)**2)
 u.add_enabled_units([MJy2_sr2])
 
+
 # Add spaxel to enabled units
 def enable_spaxel_unit():
     spaxel = u.Unit('spaxel', represents=u.pixel, parse_strict='silent')
