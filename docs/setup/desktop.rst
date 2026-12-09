@@ -62,7 +62,7 @@ If you want to download the latest version, please remove the previous version f
 
 .. note::
     If installing on Windows 11, you may need to disable antivirus software temporarily to allow the installation to complete.  
-    When opening the file, right click -> open the first time and/or run as administrator once before double clicking to open the app.  
+    If double clicking to open does not work after installation, try right clicking -> open the first time and/or run as administrator once before double clicking.
 
 .. button-link::  https://github.com/spacetelescope/jdaviz/releases/latest/download/jdaviz-standalone-windows.zip
     :color: primary
