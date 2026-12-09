@@ -46,6 +46,8 @@ Bug Fixes
 
 - Fix a UI problem that prevented the Line Lists plugin from rendering in some contexts. [#4585]
 
+- Fixed issues with installing the Windows and Linux versions of the standalone application.  [#4596]
+
 Mosviz
 ^^^^^^
 
