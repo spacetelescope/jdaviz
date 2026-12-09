@@ -551,9 +551,10 @@ class BaseResolver(PluginTemplateMixin, CustomToolbarToggleMixin, FootprintDispl
                 return None
         if isinstance(parsed_input, astropyTable):
             for col in parsed_input.itercols():
-                if isinstance(col.unit, u.UnrecognizedUnit):
+                col_unit = getattr(col, 'unit', None)
+                if isinstance(col_unit, u.UnrecognizedUnit):
                     try:
-                        col.unit = u.Unit(str(col.unit), parse_strict='raise')
+                        col.unit = u.Unit(str(col_unit), parse_strict='raise')
                     except ValueError:
                         pass
 
