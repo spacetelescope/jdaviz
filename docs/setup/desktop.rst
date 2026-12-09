@@ -7,6 +7,13 @@ Standalone Desktop UI Installation
 The standalone desktop application provides a native Jdaviz experience without requiring
 a Python installation or Jupyter environment.
 
+.. warning::
+
+   The standalone app is actively in development and is not yet considered fully stable. 
+   For large datasets or complex workflows, it is recommended to use the Jupyter-based version of Jdaviz.  
+   If you encounter any issues, please open an issue on the `github repo <https://github.com/spacetelescope/jdaviz/issues>`_
+
+
 
 Download and Installation Instructions 
 --------------------------------------
@@ -42,22 +49,23 @@ right click on the application, select Open, and press Accept to open the app.
 
 Windows and Linux
 ^^^^^^^^^^^^^^^^^
-We maintain distributions for both Windows and Linux; however, these are less thoroughly tested than other ways of running Jdaviz. 
-If you run into any issues, please open an issue on the `github repo <https://github.com/spacetelescope/jdaviz/issues>`_ so we can investigate.
+We maintain distributions for both Windows and Linux.
 
 .. warning::
-
-   Issues with the installation for the standalone apps for Windows and Linux are currently being investigated.  
-
+    The Windows and Linux standalone apps are less thoroughly tested than other ways of running Jdaviz. 
+    If you run into any issues, please open an issue on the `github repo <https://github.com/spacetelescope/jdaviz/issues>`_ so we can investigate.
 
 Windows
 ~~~~~~~
 The Windows standalone app is supported on Windows 11 or higher.  Currently, there is no automatic update capability.  
 If you want to download the latest version, please remove the previous version first.
 
+.. note::
+    If installing on Windows 11, you may need to disable antivirus software temporarily to allow the installation to complete.  
+    When opening the file, right click -> open the first time and/or run as administrator once before double clicking to open the app.  
+
 .. button-link::  https://github.com/spacetelescope/jdaviz/releases/latest/download/jdaviz-standalone-windows.zip
-    :color: secondary
-    :class: disabled-btn
+    :color: primary
     :align: center
     :shadow:
     
@@ -68,12 +76,11 @@ After downloading, unzip the package, and click to open the executable to launch
 
 Linux
 ~~~~~
-The Linux standalone app is supported on Ubuntu 22.04 or higher. Currently, there is no automatic update capability.  
+The Linux standalone app is supported on Ubuntu 24.04 or higher. Currently, there is no automatic update capability.  
 If you want to download the latest version, please remove the previous version first.
 
 .. button-link::  https://github.com/spacetelescope/jdaviz/releases/latest/download/jdaviz-standalone-ubuntu.zip
-    :color: secondary
-    :class: disabled-btn
+    :color: primary
     :align: center
     :shadow:
     

@@ -5,7 +5,7 @@ if __name__ == "__main__":
     multiprocessing.freeze_support()
 
 import os
-if sys.platform.startswith("linux"): 
+if sys.platform.startswith("linux"):
     if getattr(sys, "frozen", False):
         os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu")
 
