@@ -85,7 +85,7 @@ class FreezableProfileViewerState(ProfileViewerState, FreezableState):
             return super()._update_x_display_unit_choices()
         tables = line_tables(self)
         if not tables:
-            return
+            return super()._update_x_display_unit_choices()
         data = tables[0]
         cid = observed_wavelength_id(data)
         if cid is None:

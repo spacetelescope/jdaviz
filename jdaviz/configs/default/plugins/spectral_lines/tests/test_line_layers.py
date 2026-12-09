@@ -176,14 +176,18 @@ def test_remove_readd_has_no_duplicate_artists_or_marks(line_helper):
     menu = viewer.data_menu
     menu.add_data(data.label)
     original_mark = line_artist(viewer, data).line_mark
-    menu.add_data(data.label)
+    with pytest.raises(ValueError, match='not able to be loaded'):
+        menu.add_data(data.label)
+    assert viewer.add_data(data)
     assert line_artist(viewer, data).line_mark is original_mark
     menu.layer.selected = [data.label]
     menu.remove_from_viewer()
     assert not any(artist.layer is data for artist in viewer.layers)
     assert not any(mark is original_mark for mark in viewer.figure.marks)
     assert data in line_helper._app.data_collection
+    assert viewer.state.x_display_unit is None
     menu.add_data(data.label)
+    assert u.Unit(viewer.state.x_display_unit) == u.AA
     assert_positions(line_artist(viewer, data), [6562.8, 7000])
 
 
@@ -211,14 +215,20 @@ def test_last_spectrum_removal_and_table_deletion_preserve_other_lines(line_help
     assert_positions(line_artist(viewer, second), np.array([4861.3, 5000]) * 1.1)
 
 
-def test_frequency_input_rejected_without_deleting_table(line_helper):
+@pytest.mark.parametrize('frequency_first', [False, True])
+def test_frequency_input_as_line_layer(line_helper, frequency_first):
     viewer = empty_viewer(line_helper)
-    data = import_lines(line_helper, 'frequency lines', [4e14, 5e14] * u.Hz)
-    assert data.label not in viewer.data_menu._obj.dataset.choices
-    with pytest.raises(ValueError, match='not able to be loaded'):
-        viewer.data_menu.add_data(data.label)
+    wavelengths = import_lines(line_helper, 'wavelength lines', [6000, 7000] * u.AA)
+    frequency = [4e14, 5e14] * u.Hz
+    data = import_lines(line_helper, 'frequency lines', frequency)
+    first, second = (data, wavelengths) if frequency_first else (wavelengths, data)
+    viewer.data_menu.add_data(first.label, second.label)
     assert data in line_helper._app.data_collection
-    assert len(viewer.layers) == 0
+    unit = u.Hz if frequency_first else u.AA
+    assert u.Unit(viewer.state.x_display_unit) == unit
+    assert_positions(line_artist(viewer, data), frequency.to_value(unit, u.spectral()))
+    assert_positions(line_artist(viewer, wavelengths),
+                     ([6000, 7000] * u.AA).to_value(unit, u.spectral()))
 
 
 @pytest.mark.parametrize('with_spectrum', [False, True])
