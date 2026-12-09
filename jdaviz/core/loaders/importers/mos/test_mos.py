@@ -308,7 +308,8 @@ class TestMOSImporter(_MOSDirTests):
     def test_association_uses_actual_imported_label(self, tmp_path):
         spectrum_path = tmp_path / 'sources_x1d.fits'
         shutil.copyfile(self.mos_dir / 'jw00000_x1d.fits', spectrum_path)
-        with fits.open(spectrum_path, mode='update') as hdul:
+        # Appending an HDU resizes the file; Windows cannot safely resize mapped data.
+        with fits.open(spectrum_path, mode='update', memmap=False) as hdul:
             other = hdul[1].copy()
             other.header['EXTVER'] = 2
             other.header['SOURCEID'] = 2
