@@ -64,6 +64,11 @@ jobs:
         DEVELOPER_ID_APPLICATION: ${{ secrets.DEVELOPER_ID_APPLICATION }}
       run: (cd standalone; pyinstaller ./jdaviz.spec)
 
+    - name: Use system C++ runtime on Linux
+      if: runner.os == 'Linux'
+      # The bundled runtime can lack symbols required by newer system graphics drivers.
+      run: rm standalone/dist/jdaviz/_internal/libstdc++.so.6
+
     - name: Run jdaviz cmd in background
       env:
         ASTROPY_ALLOW_INTERNET: "False"
