@@ -22,6 +22,8 @@ Bug Fixes
 
 - Fixed issues with installing the Windows and Linux versions of the standalone application.  [#4596]
 
+- Add ability for loaders to load region.Region subsets. [#4588]
+
 Mosviz
 ^^^^^^
 
