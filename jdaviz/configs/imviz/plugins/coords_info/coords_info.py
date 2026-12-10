@@ -3,6 +3,7 @@ import numpy as np
 from traitlets import Bool, Unicode, observe
 
 from astropy import units as u
+from astropy.wcs.utils import pixel_to_pixel
 from bqplot import LinearScale
 from glue.core import BaseData
 from glue_jupyter.bqplot.image.layer_artist import BqplotImageSubsetLayerArtist
@@ -24,6 +25,7 @@ from jdaviz.core.unit_conversion_utils import (all_flux_unit_conversion_equivs,
                                                spectral_unit_conversion,
                                                is_physical_flux_unit,
                                                unit_is_from_moment_map)
+from jdaviz.utils import _wcs_only_label, get_spatial_wcs
 
 __all__ = ['CoordsInfo']
 
@@ -483,6 +485,21 @@ class CoordsInfo(TemplateMixin, DatasetSelectMixin):
 
             if "spectral_axis_index" in getattr(coo_data, "meta", {}):
                 self._spectral_axis_index = coo_data.meta["spectral_axis_index"]
+
+            ref_data = viewer.state.reference_data
+            if (ref_data is not None and ref_data is not image and
+                    ref_data.meta.get(_wcs_only_label, False)):
+                # aligned by WCS: the mouseover (x, y) are in the pixel frame of the
+                # WCS-only reference layer, convert them to the frame of the cube
+                ref_wcs = get_spatial_wcs(ref_data.coords)
+                cube_wcs = get_spatial_wcs(data_wcs)
+                if ref_wcs is None or cube_wcs is None:
+                    self.reset_coords_display()
+                    return
+                x, y = list(map(float, pixel_to_pixel(ref_wcs, cube_wcs, x, y)))
+                if not np.all(np.isfinite((x, y))):
+                    self.reset_coords_display()
+                    return
 
             if data_wcs:
                 try:

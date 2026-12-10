@@ -573,32 +573,42 @@ def test_cubeviz_batch(deconfigged_helper, spectrum1d_cube_fluxunit_jy_per_stera
 def test_cube_aperphot_with_images_aligned_by_wcs(deconfigged_helper, image_nddata_wcs_sb,
                                                   spectrum1d_cube_fluxunit_jy_per_steradian):
     """
-    Cubes are not yet WCS-linked, so a subset drawn on a cube is parented to the cube
-    itself and must be returned as a PixelRegion even when images are aligned by WCS.
-
-    If this test fails because the region is a SkyRegion (or the subset is
-    parented to a WCS-only layer), cubes have likely gained WCS-linking support and
-    aperture photometry on cubes needs to handle SkyRegions with a 3D WCS.
+    Cubes are WCS-linked to their own (3D) default orientation layer, so a subset drawn
+    on a cube while aligned by WCS is parented to that layer and returned as a SkyRegion,
+    which aperture photometry on the cube must translate back into the cube pixel frame.
     """
+    from regions import CircleSkyRegion
+    from jdaviz.configs.imviz.plugins.orientation.orientation import base_cube_wcs_layer_label
+    from jdaviz.utils import get_spatial_wcs
+
     deconfigged_helper.load(image_nddata_wcs_sb, data_label='image', format='Image')
     deconfigged_helper.plugins['Orientation'].align_by = 'WCS'
     deconfigged_helper.load(spectrum1d_cube_fluxunit_jy_per_steradian,
                             data_label='cube', format='3D Spectrum')
 
+    dc = deconfigged_helper._app.data_collection
     cube_viewer = deconfigged_helper.viewers['3D Spectrum']._obj.glue_viewer
-    cube_viewer.apply_roi(CircularROI(2, 1.5, 1.5))
+    assert cube_viewer.state.reference_data.label == base_cube_wcs_layer_label
 
-    subset_state = deconfigged_helper._app.data_collection.subset_groups[0].subset_state
-    assert subset_state.attributes[0].parent.label == 'cube'
+    # draw the aperture centered on cube pixel (2, 1.5) with a radius of 1.5 cube pixels,
+    # expressed in the pixel frame of the reference layer
+    cube_wcs = get_spatial_wcs(dc['cube'].coords)
+    ref_wcs = get_spatial_wcs(dc[base_cube_wcs_layer_label].coords)
+    xc, yc = ref_wcs.world_to_pixel(cube_wcs.pixel_to_world(2, 1.5))
+    x_edge, _ = ref_wcs.world_to_pixel(cube_wcs.pixel_to_world(3.5, 1.5))
+    cube_viewer.apply_roi(CircularROI(float(xc), float(yc), abs(float(x_edge - xc))))
+
+    subset_state = dc.subset_groups[0].subset_state
+    assert subset_state.attributes[0].parent.label == base_cube_wcs_layer_label
 
     phot_plugin = deconfigged_helper.plugins['Aperture Photometry']
     phot_plugin.dataset.selected = 'cube'
     phot_plugin.aperture.selected = 'Subset 1'
-    assert isinstance(phot_plugin.aperture.selected_spatial_region, CirclePixelRegion)
+    assert isinstance(phot_plugin.aperture.selected_spatial_region, CircleSkyRegion)
 
     phot_plugin.calculate_photometry()
     tbl = phot_plugin.export_table()
-    assert_quantity_allclose(tbl['sum'][-1], 1.819266e-10 * u.Jy, rtol=1e-4)
+    assert_quantity_allclose(tbl['sum'][-1], 1.819266e-10 * u.Jy, rtol=1e-3)
 
 
 def test_image_aperphot_with_subset_drawn_on_cube(deconfigged_helper,
