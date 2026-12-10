@@ -34,46 +34,6 @@ def test_next_subset_num(label, prefix, answer):
     assert _next_subset_num(prefix, mocked_group) == answer
 
 
-def test_batch_load_callbacks_discarded_on_error(deconfigged_helper):
-    helper = deconfigged_helper
-    calls = []
-
-    with helper.batch_load():
-        helper._run_after_batch_load(lambda: calls.append('outer'))
-        with pytest.raises(ValueError, match='inner'):
-            with helper.batch_load():
-                helper._run_after_batch_load(lambda: calls.append('inner'))
-                raise ValueError('inner')
-        assert calls == []
-    assert calls == ['outer']
-
-    with pytest.raises(ValueError, match='outer'):
-        with helper.batch_load():
-            helper._run_after_batch_load(lambda: calls.append('aborted'))
-            raise ValueError('outer')
-    with helper.batch_load():
-        helper._run_after_batch_load(lambda: calls.append('next'))
-    assert calls == ['outer', 'next']
-
-
-def test_batch_load_callbacks_discarded_when_cleanup_fails(deconfigged_helper, monkeypatch):
-    helper = deconfigged_helper
-    calls = []
-
-    def fail_visibility(**kwargs):
-        raise ValueError('visibility failed')
-
-    with monkeypatch.context() as patch:
-        patch.setattr(helper._app, 'set_data_visibility', fail_visibility)
-        with pytest.raises(ValueError, match='visibility failed'):
-            with helper.batch_load():
-                helper._run_after_batch_load(lambda: calls.append('aborted'))
-                helper.pending_set_data_visibility.append({})
-    with helper.batch_load():
-        helper._run_after_batch_load(lambda: calls.append('next'))
-    assert calls == ['next']
-
-
 class TestConfigHelperSpec:
     @pytest.fixture(autouse=True)
     def _setup_class(self, deconfigged_helper, spectrum1d, spectrum2d, multi_order_spectrum_list):

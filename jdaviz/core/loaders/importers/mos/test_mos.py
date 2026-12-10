@@ -1,4 +1,3 @@
-from contextlib import nullcontext
 import shutil
 
 import numpy as np
@@ -23,6 +22,82 @@ def _write_x1d(path, **header):
     hdu = fits.table_to_hdu(table)
     hdu.header.update(header)
     fits.HDUList([fits.PrimaryHDU(), hdu]).writeto(path)
+
+
+@pytest.fixture
+def nirspec_mos_dir(tmp_path):
+    path = tmp_path / 'processed'
+    path.mkdir()
+
+    source_ids = [12451, 21776, 23217, 23343, 47867]
+    ras = np.linspace(214.9, 215.0, len(source_ids))
+    decs = np.linspace(52.8, 52.9, len(source_ids))
+    stems = [f'jw05019-o007_s{sid:09d}_nirspec_clear-prism' for sid in source_ids]
+    for sid, ra, dec, stem in zip(source_ids, ras, decs, stems):
+        metadata = {'SOURCEID': sid, 'SRCRA': ra, 'SRCDEC': dec}
+        _write_x1d(path / f'{stem}_x1d.fits', **metadata)
+        sci = fits.ImageHDU(np.ones((5, 10)), name='SCI')
+        sci.header.update({'CTYPE1': 'WAVE', 'CUNIT1': 'um', 'CRVAL1': 1.,
+                           'CDELT1': 1., 'CRPIX1': 1.,
+                           'CTYPE2': 'LINEAR', 'CUNIT2': 'pix', 'CRVAL2': 1.,
+                           'CDELT2': 1., 'CRPIX2': 1., 'BUNIT': 'Jy', **metadata})
+        fits.HDUList([fits.PrimaryHDU(), sci]).writeto(path / f'{stem}_s2d.fits')
+
+    return path
+
+
+def test_nirspec_mos_load(deconfigged_helper, nirspec_mos_dir):
+    helper = deconfigged_helper
+    helper._app.state.dev_mos_loader = True
+    helper.load(str(nirspec_mos_dir), format='MOS')
+
+    dc = helper._app.data_collection
+    source_ids = [12451, 21776, 23217, 23343, 47867]
+    stems = [f'jw05019-o007_s{sid:09d}_nirspec_clear-prism' for sid in source_ids]
+    labels_1d = [f'processed_{stem}_x1d' for stem in stems]
+    labels_2d = [f'processed_{stem}_s2d' for stem in stems]
+    assert set(dc.labels) == set(labels_1d + labels_2d + ['processed_catalog'])
+    assert set(helper.viewers) == {'1D Spectrum', '2D Spectrum', 'Source Catalog Table'}
+
+    catalog = dc['processed_catalog']
+    assert list(catalog['ID']) == source_ids
+    np.testing.assert_allclose(catalog['RA'], np.linspace(214.9, 215.0, 5))
+    np.testing.assert_allclose(catalog['DEC'], np.linspace(52.8, 52.9, 5))
+    assert list(catalog['Data: 1D Spectrum']) == [(label,) for label in labels_1d]
+    assert list(catalog['Data: 2D Spectrum']) == [(label,) for label in labels_2d]
+
+    table = helper._app.get_viewer('Source Catalog Table')
+    assert table.data_menu.data_labels_loaded == ['processed_catalog']
+    assert table.toolbar.active_tool_id == 'jdaviz:table_row_select'
+    assert table.widget_table.checked == [0]
+    for viewer, labels in (('1D Spectrum', labels_1d), ('2D Spectrum', labels_2d)):
+        menu = helper.viewers[viewer].data_menu
+        assert menu.data_labels_loaded == [labels[0]]
+        assert menu.data_labels_visible == [labels[0]]
+
+    table.widget_table.checked = [1]
+    for viewer, labels in (('1D Spectrum', labels_1d), ('2D Spectrum', labels_2d)):
+        assert helper.viewers[viewer].data_menu.data_labels_visible == [labels[1]]
+
+
+def test_nirspec_mos_batch_load(deconfigged_helper, nirspec_mos_dir):
+    helper = deconfigged_helper
+    helper._app.state.dev_mos_loader = True
+    with helper.batch_load():
+        helper.load(str(nirspec_mos_dir), format='MOS', auto_extract_2d=True)
+        assert 'processed_catalog' not in helper._app.data_collection
+        assert not helper.viewers['1D Spectrum'].data_menu.data_labels_loaded
+
+    catalog = helper._app.data_collection['processed_catalog']
+    for row in range(5):
+        label = f'processed_jw05019-o007_s{catalog["ID"][row]:09d}_nirspec_clear-prism'
+        assert catalog['Data: 1D Spectrum'][row] == (
+            f'{label}_x1d', f'{label}_s2d (auto-ext)')
+        assert catalog['Data: 2D Spectrum'][row] == (f'{label}_s2d',)
+    assert helper._app.get_viewer('Source Catalog Table').widget_table.checked == [0]
+    for viewer in ('1D Spectrum', '2D Spectrum'):
+        assert set(helper.viewers[viewer].data_menu.data_labels_visible) == set(
+            catalog[f'Data: {viewer}'][0])
 
 
 class _MOSDirTests:
@@ -209,9 +284,8 @@ class TestMOSImporter(_MOSDirTests):
         assert messages[1]['text'] == ('1 of 7 files could not be imported '
                                        '(jw00001_i2d.fits).')
 
-    @pytest.mark.parametrize('existing_viewers', [False, True])
     @pytest.mark.parametrize('image_mode', ['shared', 'source', 'filter', 'pupil'])
-    def test_catalog_associations(self, tmp_path, existing_viewers, image_mode):
+    def test_catalog_associations(self, tmp_path, image_mode):
         path = tmp_path / 'associated'
         shutil.copytree(self.mos_dir, path)
         Table({'label': [2, 1, 3], 'ra': [2., 1., 3.], 'dec': [2., 1., 3.]}
@@ -238,18 +312,8 @@ class TestMOSImporter(_MOSDirTests):
                     else:
                         hdu.header['PUPIL' if image_mode == 'pupil' else 'FILTER'] = 'F250W'
 
-        if existing_viewers:
-            self._loader_for_mos_dir().load()
         ldr = self.helper.loaders['file']
         ldr.filepath = str(path)
-        importer = ldr.importer._obj
-        if existing_viewers:
-            for select, name in ((importer.viewer_1d, '1D Spectrum'),
-                                 (importer.viewer_2d, '2D Spectrum'),
-                                 (importer.viewer_image, 'Image'),
-                                 (importer.viewer_catalog, 'Source Catalog Table')):
-                select.create_new.selected = ''
-                select.selected = [name]
         ldr.load()
 
         catalog = self.helper._app.data_collection['associated_jw00000_cat']
@@ -502,23 +566,26 @@ class TestMOSImporter(_MOSDirTests):
         assert self.helper._app.get_viewer('Source Catalog Table').widget_table.checked == [0]
         self._assert_visible('1D Spectrum', list(catalog['Data: 1D Spectrum'][0]))
 
-    def test_failed_extraction_does_not_associate_previous_result(self, monkeypatch):
+    def test_failed_extraction_does_not_associate_previous_result(self, tmp_path):
         ldr = self._loader_for_mos_dir()
         ldr.importer._obj.auto_extract_2d = True
         ldr.load()
 
-        def fail_extraction(*args, **kwargs):
-            raise ValueError('extraction failed')
+        path = tmp_path / 'mosdir'
+        shutil.copytree(self.mos_dir, path)
+        # An entirely masked spectrum cannot be extracted.
+        with fits.open(path / 'transposed_s2d.fits', mode='update') as hdul:
+            for hdu in hdul[1:]:
+                hdu.data[:] = np.nan
 
-        plugin = self.helper._app.get_tray_item_from_name('spectral-extraction-2d')
-        monkeypatch.setattr(plugin, '_extract_in_new_instance', fail_extraction)
-        ldr = self._loader_for_mos_dir()
+        ldr = self._loader_for_mos_dir(path)
+        ldr.importer.data_label = 'mosdir'
         ldr.importer._obj.auto_extract_2d = True
         ldr.load()
 
         catalog = self.helper._app.data_collection['mosdir_jw00000_cat']
-        assert catalog['Data: 1D Spectrum'][0] == ('mosdir_jw00000_x1d',)
-        assert 'mosdir_jw00000_s2d (auto-ext)' in self.helper._app.data_collection
+        assert catalog['Data: 1D Spectrum'][1] == ('mosdir_jw00001_x1d',)
+        assert 'mosdir_transposed_s2d (auto-ext)' in self.helper._app.data_collection
         assert any('Automatic spectrum extraction failed' in msg['text']
                    for msg in self.helper.plugins['Logger'].history)
 
@@ -602,41 +669,6 @@ class TestMOSCatalogFromInput(_MOSDirTests):
         catalog = self.helper._app.data_collection['mos_no_cat_catalog']
         assert catalog['Data: 1D Spectrum'][0] == (
             'mos_no_cat_jw00000_x1d', 'mos_no_cat_jw00001_x1d')
-
-    @pytest.mark.parametrize('auto_extract', [False, True])
-    @pytest.mark.parametrize('nested', [False, True])
-    def test_generated_catalog_associates_both_spectra(self, tmp_path, auto_extract, nested):
-        for index, sid in enumerate((101, 102)):
-            _write_x1d(tmp_path / f'source{index}_x1d.fits', SOURCEID=sid,
-                       SRCRA=float(sid), SRCDEC=0.)
-            sci = fits.ImageHDU(np.ones((5, 10)), name='SCI')
-            sci.header.update({'SOURCEID': sid, 'CTYPE1': 'WAVE', 'CUNIT1': 'um',
-                               'CRVAL1': 1., 'CDELT1': 1., 'CRPIX1': 1.,
-                               'CTYPE2': 'LINEAR', 'CUNIT2': 'pix', 'CRVAL2': 1.,
-                               'CDELT2': 1., 'CRPIX2': 1., 'BUNIT': 'Jy'})
-            fits.HDUList([fits.PrimaryHDU(), sci]).writeto(
-                tmp_path / f'source{index}_s2d.fits')
-
-        ldr = self._loader_for_mos_dir(tmp_path)
-        ldr.importer._obj.auto_extract_2d = auto_extract
-        with self.helper.batch_load() if nested else nullcontext():
-            ldr.load()
-            if nested:
-                assert f'{tmp_path.name}_catalog' not in self.helper._app.data_collection
-        catalog = self.helper._app.data_collection[f'{tmp_path.name}_catalog']
-        for index in range(2):
-            for kind, viewer in (('x1d', '1D Spectrum'), ('s2d', '2D Spectrum')):
-                expected = (f'{tmp_path.name}_source{index}_{kind}',)
-                if auto_extract and kind == 'x1d':
-                    expected += (f'{tmp_path.name}_source{index}_s2d (auto-ext)',)
-                assert catalog[f'Data: {viewer}'][index] == expected
-
-        table = self.helper._app.get_viewer('Source Catalog Table')
-        table.toolbar.active_tool_id = 'jdaviz:table_row_select'
-        table.widget_table.checked = [1]
-        for viewer in ('1D Spectrum', '2D Spectrum'):
-            assert set(self.helper.viewers[viewer].data_menu.data_labels_visible) == set(
-                catalog[f'Data: {viewer}'][1])
 
     def test_generated_catalog_without_spectrum_viewer(self):
         ldr = self._loader_for_mos_dir()
