@@ -64,6 +64,11 @@ jobs:
         DEVELOPER_ID_APPLICATION: ${{ secrets.DEVELOPER_ID_APPLICATION }}
       run: (cd standalone; pyinstaller ./jdaviz.spec)
 
+    - name: Use system C++ runtime on Linux
+      if: runner.os == 'Linux'
+      # The bundled runtime can lack symbols required by newer system graphics drivers.
+      run: rm standalone/dist/jdaviz/_internal/libstdc++.so.6
+
     - name: Run jdaviz cmd in background
       env:
         ASTROPY_ALLOW_INTERNET: "False"
@@ -214,5 +219,5 @@ jobs:
       if: ${{ always() && (matrix.os == 'macos-latest') }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: jdaviz-standlone-macosx
+        name: jdaviz-standalone-macosx
         path: standalone/dist/Jdaviz.dmg
