@@ -773,7 +773,7 @@ def _roman_asdf_2d_to_glue_data(file_obj, ext=None, try_gwcs_to_fits_sip=False):
     unit_info = getattr(traverse_schema, 'info', '')
 
     # if cal file, identify which of the two units to adopt:
-    if model_type == 'ImageModel' or product_type == 'l2':
+    if isinstance(unit_info, list) and (model_type == 'ImageModel' or product_type == 'l2'):
         if flux_calibration == 'INCOMPLETE':
             unit_info = unit_info[0]  # DN / s
         elif flux_calibration == 'COMPLETE':
