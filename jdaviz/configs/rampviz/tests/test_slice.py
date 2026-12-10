@@ -13,8 +13,6 @@ def test_slice_jwst(deconfigged_helper, jwst_level_1b_ramp):
 
 
 def _slice(helper, ramp_cube):
-    app = helper._app
-
     helper.load(ramp_cube, data_label='test', format="Ramp")
     sv = helper.viewers['Ramp Integration']._obj.glue_viewer
 

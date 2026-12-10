@@ -85,7 +85,9 @@ class TestRomanUnits:
                 ['fake_data', 'var_poisson', 'COMPLETE', (u.MJy / u.sr) ** 2],
             )
     )
-    def test_cal(self, deconfigged_helper, datamodel_source, extension, cal_step_flux, expected_unit):
+    def test_cal(
+        self, deconfigged_helper, datamodel_source, extension, cal_step_flux, expected_unit
+    ):
         source = getattr(self, datamodel_source)
         datamodel = source['cal']
         if cal_step_flux is not None:

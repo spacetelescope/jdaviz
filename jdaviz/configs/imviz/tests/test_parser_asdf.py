@@ -1,9 +1,6 @@
 import numpy as np
 import pytest
-from zipfile import ZipFile
-from pathlib import Path
 import astropy.units as u
-from astropy.utils.data import download_file
 rdm = pytest.importorskip('roman_datamodels')
 
 
