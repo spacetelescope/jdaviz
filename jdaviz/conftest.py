@@ -164,12 +164,11 @@ def deconfigged_helper():
 
 @pytest.fixture
 def roman_level_1_ramp():
-    from roman_datamodels.datamodels import RampModel
+    from roman_datamodels.datamodels import ScienceRawModel
     rng = np.random.default_rng(seed=42)
 
     shape = (10, 25, 25)
-    data_model = RampModel.create_fake_data(shape=shape)
-
+    data_model = ScienceRawModel.create_fake_data(shape=shape)
     data_model.data = 100 + 3 * np.cumsum(rng.uniform(size=shape), axis=0)
     return data_model
 
@@ -200,7 +199,8 @@ def roman_level_3_asdf():
     tree = {'roman': {k: v for k, v in data_model.items() if not k.startswith('meta')}}
     tree['roman']['meta'] = dict(
         filename=data_model.meta['filename'],
-        wcs=data_model.meta['wcs']
+        wcs=data_model.meta['wcs'],
+        product_type='p_visit_coadd'
     )
     return asdf.AsdfFile(tree)
 

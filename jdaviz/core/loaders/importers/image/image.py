@@ -751,11 +751,15 @@ def _roman_asdf_2d_to_glue_data(file_obj, ext=None, try_gwcs_to_fits_sip=False):
 
     if HAS_ROMAN_DATAMODELS and isinstance(file_obj, rdd.DataModel):
         ext_values = file_obj[ext]
-        product_type = file_obj.meta['product_type']
+        meta = file_obj.meta
 
     else:
-        ext_values = file_obj['roman'][ext]
-        product_type = file_obj['roman']['meta']['product_type']
+        ext_values = file_obj.tree['roman'][ext]
+        meta = file_obj.tree.get('meta', {})
+
+    product_type = meta.get('product_type', '')
+    model_type = meta.get('model_type', '')
+    flux_calibration = meta.get('cal_step', {}).get('flux', '')
 
     nested_keys = ['roman', ext, 'unit']
     traverse_schema = file_obj.schema_info('unit')
@@ -763,16 +767,20 @@ def _roman_asdf_2d_to_glue_data(file_obj, ext=None, try_gwcs_to_fits_sip=False):
     for key in nested_keys:
         traverse_schema = traverse_schema.get(key, {})
 
-    extension_unit = getattr(traverse_schema, 'info', '')
+    # uncal and coadds will have one unique unit at this step,
+    # cal files will have two possible units in a list:
+    unit_info = getattr(traverse_schema, 'info', '')
 
-    if isinstance(extension_unit, list):
-        # ImageModels have two valid units, DN/s and MJy/sr,
-        # which corresopnd to L2 and L3 respectively.
-        select_unit_index = 0 if product_type == 'l2' else 1
-        extension_unit = extension_unit[select_unit_index]
+    # if cal file, identify which of the two units to adopt:
+    if model_type == 'ImageModel' or product_type == 'l2':
+        if flux_calibration == 'INCOMPLETE':
+            unit_info = unit_info[0]  # DN / s
+        elif flux_calibration == 'COMPLETE':
+            unit_info = unit_info[1]  # MJy / sr
+        else:
+            unit_info = ''
 
-    units = u.Unit(extension_unit)
-
+    units = u.Unit(unit_info)
     component = Component(np.asarray(ext_values), units=units)
     data.add_component(component=component, label=comp_label)
     data.meta.update(standardize_metadata(dict(meta)))
