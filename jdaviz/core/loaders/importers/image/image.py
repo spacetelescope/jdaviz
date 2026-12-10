@@ -755,8 +755,8 @@ def _roman_asdf_2d_to_glue_data(file_obj, ext=None, try_gwcs_to_fits_sip=False):
         meta = file_obj.meta
 
     else:
-        ext_values = file_obj.tree['roman'][ext]
-        meta = file_obj.tree.get('meta', {})
+        ext_values = file_obj.tree.get('roman', {}).get(ext)
+        meta = file_obj.tree.get('roman', {}).get('meta', {})
 
     product_type = meta.get('product_type', '')
     model_type = meta.get('model_type', '')
