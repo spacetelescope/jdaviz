@@ -510,7 +510,8 @@ class MOSImporter(BaseImporterToDataCollection):
     def _import_file(self, file_info, data_label_prefix, failures, imported_data):
         """
         Import a single MOS product by deferring to the existing single-file
-        importer for its format, tracking failures and successfully imported data.
+        importer for its format, tracking failures and (per-viewer) the labels of
+        the entries that were successfully imported.
         """
         filename = file_info['path'].name
         product_type = file_info['product_type']
@@ -521,6 +522,8 @@ class MOSImporter(BaseImporterToDataCollection):
             # extraction is skipped unless explicitly requested by the user
             kwargs['auto_extract'] = self.auto_extract_2d
             if self.auto_extract_2d:
+                # we want to auto-extract on import but not add to
+                # viewers until an active row selection is made
                 kwargs['ext_viewer'] = []
 
         importer = None
