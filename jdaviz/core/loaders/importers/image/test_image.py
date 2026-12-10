@@ -94,10 +94,9 @@ def test_roman_level_3_asdf(deconfigged_helper, roman_level_3_asdf):
     assert importer._check_is_valid() == ''
 
 
-@pytest.mark.skipif(not HAS_ROMAN_DATAMODELS, reason="roman_datamodels is not installed")
 def test_roman_level_3_units(deconfigged_helper, roman_level_3_datamodel):
     """
-    Check that importer works on Roman ASDF files without roman_datamodels
+    Check that importer works on Roman ASDF files with roman_datamodels
     """
     deconfigged_helper.load(roman_level_3_datamodel, format='Image')
     data = deconfigged_helper._app.data_collection[0]

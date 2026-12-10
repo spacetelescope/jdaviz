@@ -632,6 +632,7 @@ def _validate_fits_image2d(item):
 
 def _validate_asdf_image_ext(item):
     asdf_roman = item.get('obj')
+    extension = item.get('name')
 
     # if ASDF has WCS, check for two world dimensions
     traverse_tree = asdf_roman
@@ -639,7 +640,7 @@ def _validate_asdf_image_ext(item):
     for key in nested_keys:
         traverse_tree = traverse_tree.get(key, {})
 
-    if traverse_tree == {}:
+    if traverse_tree == {} or extension == 'meta':
         return False
 
     return getattr(traverse_tree, 'world_n_dim') == 2
