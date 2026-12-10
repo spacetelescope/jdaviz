@@ -41,7 +41,7 @@ Supported File Formats
 ======================
 
 - FITS files with 2D image data
-- ASDF files with image data (`roman_datamodels <https://roman-datamodels.readthedocs.io/en/latest/>`_ readable)
+- ASDF files with image data that can be opened with `roman_datamodels <https://roman-datamodels.readthedocs.io/en/latest/>`_
 - JWST imaging data (i2d files)
 - HST imaging data
 
