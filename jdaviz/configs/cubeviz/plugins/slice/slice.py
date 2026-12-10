@@ -21,7 +21,7 @@ from jdaviz.core.custom_traitlets import FloatHandleEmpty
 from jdaviz.core.events import (AddDataMessage, RemoveDataMessage, SliceToolStateMessage,
                                 SliceSelectSliceMessage, SliceValueUpdatedMessage,
                                 NewViewerMessage, ViewerAddedMessage,
-                                GlobalDisplayUnitChanged)
+                                GlobalDisplayUnitChanged, ChangeRefDataMessage)
 from jdaviz.core.registries import tray_registry
 from jdaviz.core.template_mixin import PluginTemplateMixin, ViewerSelectMixin
 from jdaviz.core.unit_conversion_utils import spectral_unit_conversion
@@ -99,6 +99,8 @@ class BaseSlicePlugin(PluginTemplateMixin, ViewerSelectMixin):
                            handler=self._on_add_data)
         self.hub.subscribe(self, RemoveDataMessage,
                            handler=lambda _: self._clear_cache())
+        self.hub.subscribe(self, ChangeRefDataMessage,
+                           handler=self._on_refdata_change)
         self.hub.subscribe(self, DataCollectionAddMessage,
                            handler=self._check_if_cube_data_exists)
         self.hub.subscribe(self, DataCollectionDeleteMessage,
@@ -256,6 +258,12 @@ class BaseSlicePlugin(PluginTemplateMixin, ViewerSelectMixin):
             # instead of just setting viewer.slice_value, we'll make sure the "snapping" logic
             # is updated (if enabled)
             self._on_value_updated({'new': self.value})
+
+    def _on_refdata_change(self, msg):
+        # glue resets the slices of a viewer when its reference data changes (e.g. when
+        # selecting a different orientation layer), so re-apply the current slice value
+        if isinstance(msg.viewer, WithSliceSelection):
+            msg.viewer.slice_value = self.value
 
     def _on_select_slice_message(self, msg):
         with warnings.catch_warnings():

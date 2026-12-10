@@ -157,18 +157,18 @@ def test_delete_create_viewer_preserves_wcs_linking():
 
 def test_load_cube_when_aligned_by_wcs(deconfigged_helper,
                                        spectrum1d_cube_fluxunit_jy_per_steradian):
-    """Loading a cube into an app already aligned by WCS must not mark the new
-    cube viewers as WCS-linked: only image viewers participate in WCS linking,
-    and the cube viewer state cannot evaluate a 3D WCS with 2D pixel inputs
-    when resetting its limits."""
+    """Loading a cube into an app already aligned by WCS aligns the new cube viewers
+    by WCS too, but to their own (3D) default orientation layer rather than to the
+    2D one used by the image viewers."""
+    from jdaviz.configs.imviz.plugins.orientation.orientation import (
+        base_wcs_layer_label, base_cube_wcs_layer_label)
+
     helper = deconfigged_helper
     cube = spectrum1d_cube_fluxunit_jy_per_steradian
     image = NDData(np.ones((10, 10)), wcs=cube.wcs.celestial, unit=u.Jy / u.sr)
     helper.load(image, data_label='image', format='Image')
     helper.plugins['Orientation'].align_by = 'WCS'
-
-    # # previously raised while resetting the limits of the new cube viewer
-    # helper.load(cube, data_label='cube')
+    assert base_cube_wcs_layer_label not in helper._app.data_collection.labels
 
     # load cube and make sure correct format was determined automatically
     ldr = helper.loaders['object']
@@ -179,16 +179,19 @@ def test_load_cube_when_aligned_by_wcs(deconfigged_helper,
 
     image_viewer = helper.viewers['Image']._obj.glue_viewer
     assert image_viewer.state.linked_by_wcs is True
+    assert image_viewer.state.reference_data.label == base_wcs_layer_label
+    assert image_viewer.state.reference_data.ndim == 2
 
     for name in ('3D Spectrum', '3D Spectrum (1)'):
         cube_viewer = helper.viewers[name]._obj.glue_viewer
-        assert cube_viewer.state.linked_by_wcs is False
+        assert cube_viewer.state.linked_by_wcs is True
+        assert cube_viewer.state.reference_data.label == base_cube_wcs_layer_label
         assert cube_viewer.state.reference_data.ndim == 3
-        # limits are the pixel extent of the cube's spatial axes
         state = cube_viewer.state
         assert np.all(np.isfinite([state.x_min, state.x_max, state.y_min, state.y_max]))
-        assert_allclose((state.x_min, state.x_max), (-0.5, cube.shape[2] - 0.5))
-        assert_allclose((state.y_min, state.y_max), (-0.5, cube.shape[1] - 0.5))
+        # the cube still renders through the 3D reference layer
+        cube_layer = [lyr for lyr in cube_viewer.layers if not lyr.layer.meta.get('_WCS_ONLY')][0]
+        assert cube_layer.state.get_sliced_data().shape == (10, 10)
 
 
 def test_load_2d_spectrum_when_aligned_by_wcs(

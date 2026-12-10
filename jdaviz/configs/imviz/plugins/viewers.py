@@ -2,11 +2,9 @@ import warnings
 
 import numpy as np
 
-import astropy.units as u
 from astropy.visualization import ImageNormalize, LinearStretch, PercentileInterval
 from astropy.wcs.utils import pixel_to_pixel
 from regions import PolygonSkyRegion, PolygonPixelRegion, PixCoord
-from glue.core.link_helpers import LinkSame
 from glue_jupyter.bqplot.image import BqplotImageView
 
 from jdaviz.configs.imviz import wcs_utils
@@ -16,16 +14,17 @@ from jdaviz.core.events import SnackbarMessage, ViewerAddedMessage
 from jdaviz.core.marks import RegionOverlay
 from jdaviz.core.registries import viewer_registry
 from jdaviz.core.freezable_state import FreezableBqplotImageViewerState
-from jdaviz.configs.default.plugins.viewers import JdavizViewerMixin
-from jdaviz.utils import (get_wcs_only_layer_labels, data_has_valid_wcs,
-                          layer_is_image_data, get_top_layer_index,
+from jdaviz.configs.default.plugins.viewers import (JdavizViewerMixin,
+                                                    WCSOrientationViewerMixin)
+from jdaviz.utils import (data_has_valid_wcs, layer_is_image_data, get_top_layer_index,
                           _try_gwcs_to_fits_sip)
 
 __all__ = ['ImvizImageView']
 
 
 @viewer_registry("imviz-image-viewer", label="Image 2D (Imviz)")
-class ImvizImageView(JdavizViewerMixin, BqplotImageView, AstrowidgetsImageViewerMixin, AIDAMixin):
+class ImvizImageView(JdavizViewerMixin, WCSOrientationViewerMixin, BqplotImageView,
+                     AstrowidgetsImageViewerMixin, AIDAMixin):
     # categories: zoom resets, zoom, pan, subset, select tools, shortcuts
     tools_nested = [
                     ['jdaviz:homezoom', 'jdaviz:prevzoom'],
@@ -181,17 +180,6 @@ class ImvizImageView(JdavizViewerMixin, BqplotImageView, AstrowidgetsImageViewer
                 data_label = self.state.layers[i].layer.label
         return data_label
 
-    @property
-    def first_loaded_data(self):
-        """Data that is first loaded into the viewer.
-        This may not be the visible layer.
-        Returns `None` if no real data is loaded.
-        """
-        for lyr in self.layers:
-            data = lyr.layer
-            if layer_is_image_data(data):
-                return data
-
     def _on_viewer_added(self, msg):
         # Make sure we keep the subset layer on wcs-only layers invisible
         # Unclear why this was happening at all, this is more of a hacky workaround but
@@ -315,89 +303,6 @@ class ImvizImageView(JdavizViewerMixin, BqplotImageView, AstrowidgetsImageViewer
                 for layer_state in self.state.layers
                 if hasattr(layer_state, 'layer') and
                 layer_is_image_data(layer_state.layer)]
-
-    def get_alignment_method(self, data_label):
-        """Find the type of ``glue`` linking between the given
-        data label with the reference data in viewer.
-
-        Parameters
-        ----------
-        data_label : str
-            Data label to look up.
-
-        Returns
-        -------
-        align_by : {'pixels', 'wcs', 'self'}
-            One of the link types accepted by the Orientation plugin
-            or ``'self'`` if the data label belongs to the reference data itself.
-
-        Raises
-        ------
-        ValueError
-            Link look-up failed.
-
-        """
-        if len(self.session.application.data_collection) == 0:
-            raise ValueError('No reference data for link look-up')
-
-        ref_label = getattr(self.state.reference_data, 'label', None)
-        if data_label == ref_label:
-            return 'self'
-
-        if ref_label in get_wcs_only_layer_labels(self.jdaviz_app):
-            return 'wcs'
-
-        align_by = None
-        for elink in self.session.application.data_collection.external_links:
-            elink_labels = (elink.data1.label, elink.data2.label)
-            if data_label in elink_labels and ref_label in elink_labels:
-                if isinstance(elink, LinkSame):  # Assumes WCS link never uses LinkSame
-                    align_by = 'pixels'
-                else:  # If not pixels, must be WCS
-                    align_by = 'wcs'
-                break  # Might have duplicate, just grab first match
-
-        if align_by is None:
-            raise ValueError(f'{data_label} not found in data collection external links')
-
-        return align_by
-
-    def _get_fov(self, wcs=None):
-        if wcs is None:
-            wcs = self.state.reference_data.coords
-        if self.jdaviz_app._align_by != "wcs" or wcs is None:
-            return
-
-        # compute the mean of the height and width of the
-        # viewer's FOV on ``data`` in world units:
-        x_corners = [
-            self.state.x_min,
-            self.state.x_max,
-            self.state.x_min
-        ]
-        y_corners = [
-            self.state.y_min,
-            self.state.y_min,
-            self.state.y_max
-        ]
-
-        sky_corners = wcs.pixel_to_world(x_corners, y_corners)
-        height_sky = abs(sky_corners[0].separation(sky_corners[2]))
-        width_sky = abs(sky_corners[0].separation(sky_corners[1]))
-        fov_sky = u.Quantity([height_sky, width_sky]).mean()
-        return fov_sky
-
-    def _get_center_skycoord(self, data=None):
-        # get SkyCoord for the center of ``data`` in this viewer:
-        x_cen = (self.state.x_min + self.state.x_max) * 0.5
-        y_cen = (self.state.y_min + self.state.y_max) * 0.5
-
-        if (self.jdaviz_app._align_by == "wcs" or data is None
-                or data.label == self.state.reference_data.label):
-            return self.state.reference_data.coords.pixel_to_world(x_cen, y_cen)
-
-        if data.coords is not None:
-            return data.coords.pixel_to_world(x_cen, y_cen)
 
     def get_viewport_region(self, sky_or_pixel='sky', data_label=None):
         """

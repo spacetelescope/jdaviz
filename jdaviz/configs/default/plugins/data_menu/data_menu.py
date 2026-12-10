@@ -22,7 +22,7 @@ from jdaviz.core.template_mixin import (SnackbarMessage, TemplateMixin, LayerSel
                                         LayerSelectMixin, DatasetSelectMixin)
 from jdaviz.core.sonified_layers import SonifiedLayerState, SonifiedDataLayerArtist
 from jdaviz.core.user_api import UserApiWrapper
-from jdaviz.utils import cmap_samples, is_not_wcs_only
+from jdaviz.utils import cmap_samples, is_not_wcs_only, viewer_supports_orientation
 
 
 __all__ = ['DataMenu']
@@ -156,7 +156,7 @@ class DataMenu(TemplateMixin, LayerSelectMixin, DatasetSelectMixin):
                                        only_wcs_layers=True)
 
         self.orientation_enabled = (self.config in ('imviz', 'deconfigged')
-                                    and viewer.__class__.__name__ == 'ImvizImageView')
+                                    and viewer_supports_orientation(viewer))
 
         # first attach callback to catch any updates to viewer/layer icons and then
         # set their initial state
