@@ -9,6 +9,7 @@ from glue.config import data_translator
 from glue.core import BaseData
 from glue.core.edit_subset_mode import NewMode, ReplaceMode
 from glue.core.exceptions import IncompatibleAttribute
+from glue.core.link_helpers import LinkSame
 from glue.core.message import EditSubsetMessage
 from glue.core.roi import CircularAnnulusROI, CircularROI, EllipticalROI, RectangularROI
 from glue.core.subset import Subset, ElementSubsetState
@@ -59,7 +60,8 @@ from jdaviz.core.unit_conversion_utils import (is_unit_per_solid_angle,
                                                flux_unit_conversion,
                                                all_flux_unit_conversion_equivs)
 from jdaviz.utils import (ColorCycler, get_subset_type, _wcs_only_label,
-                          layer_is_image_data, layer_is_not_dq, layer_is_3d)
+                          layer_is_image_data, layer_is_not_dq, layer_is_3d,
+                          get_wcs_only_layer_labels, get_spatial_wcs)
 
 uncertainty_str_to_cls_mapping = {
     "std": StdDevUncertainty,
@@ -68,7 +70,8 @@ uncertainty_str_to_cls_mapping = {
 }
 
 
-__all__ = ['JdavizViewerMixin', 'JdavizViewerWindow', 'JdavizProfileView',
+__all__ = ['JdavizViewerMixin', 'WCSOrientationViewerMixin', 'JdavizViewerWindow',
+           'JdavizProfileView',
            'ScatterViewer', 'HistogramViewer', 'JdavizTableViewer',
            'JdavizSourceCatalogTableViewer', 'JdavizSpectralLineTableViewer']
 
@@ -923,6 +926,109 @@ class JdavizViewerMixin(WithCache):
     def set_plot_axes(self):
         # individual viewers can override to set custom axes labels/ticks/styling
         return
+
+
+class WCSOrientationViewerMixin:
+    """
+    Methods shared by viewers that support WCS alignment through the Orientation plugin.
+    """
+
+    @property
+    def first_loaded_data(self):
+        """
+        Data that is first loaded into the viewer, returns `None` if no real data is loaded.
+        """
+        for lyr in self.layers:
+            data = lyr.layer
+            if layer_is_image_data(data):
+                return data
+
+    def get_alignment_method(self, data_label):
+        """Find the type of ``glue`` linking between the given
+        data label with the reference data in viewer.
+
+        Parameters
+        ----------
+        data_label : str
+            Data label to look up.
+
+        Returns
+        -------
+        align_by : {'pixels', 'wcs', 'self'}
+            One of the link types accepted by the Orientation plugin
+            or ``'self'`` if the data label belongs to the reference data itself.
+
+        Raises
+        ------
+        ValueError
+            Link look-up failed.
+
+        """
+        if len(self.session.application.data_collection) == 0:
+            raise ValueError('No reference data for link look-up')
+
+        ref_label = getattr(self.state.reference_data, 'label', None)
+        if data_label == ref_label:
+            return 'self'
+
+        if ref_label in get_wcs_only_layer_labels(self.jdaviz_app):
+            return 'wcs'
+
+        align_by = None
+        for elink in self.session.application.data_collection.external_links:
+            elink_labels = (elink.data1.label, elink.data2.label)
+            if data_label in elink_labels and ref_label in elink_labels:
+                if isinstance(elink, LinkSame):  # Assumes WCS link never uses LinkSame
+                    align_by = 'pixels'
+                else:  # If not pixels, must be WCS
+                    align_by = 'wcs'
+                break  # Might have duplicate, just grab first match
+
+        if align_by is None:
+            raise ValueError(f'{data_label} not found in data collection external links')
+
+        return align_by
+
+    def _get_fov(self, wcs=None):
+        if wcs is None:
+            wcs = get_spatial_wcs(self.state.reference_data.coords)
+        if self.jdaviz_app._align_by != "wcs" or wcs is None:
+            return
+
+        # compute the mean of the height and width of the
+        # viewer's FOV on ``data`` in world units:
+        x_corners = [
+            self.state.x_min,
+            self.state.x_max,
+            self.state.x_min
+        ]
+        y_corners = [
+            self.state.y_min,
+            self.state.y_min,
+            self.state.y_max
+        ]
+
+        sky_corners = wcs.pixel_to_world(x_corners, y_corners)
+        height_sky = abs(sky_corners[0].separation(sky_corners[2]))
+        width_sky = abs(sky_corners[0].separation(sky_corners[1]))
+        fov_sky = u.Quantity([height_sky, width_sky]).mean()
+        return fov_sky
+
+    def _get_center_skycoord(self, data=None):
+        # get SkyCoord for the center of ``data`` in this viewer:
+        x_cen = (self.state.x_min + self.state.x_max) * 0.5
+        y_cen = (self.state.y_min + self.state.y_max) * 0.5
+
+        if (self.jdaviz_app._align_by == "wcs" or data is None
+                or data.label == self.state.reference_data.label):
+            ref_wcs = get_spatial_wcs(self.state.reference_data.coords)
+            if ref_wcs is None:
+                return
+            return ref_wcs.pixel_to_world(x_cen, y_cen)
+
+        data_wcs = get_spatial_wcs(data.coords)
+        if data_wcs is not None:
+            return data_wcs.pixel_to_world(x_cen, y_cen)
 
 
 class JdavizViewerWindow(TemplateMixin):

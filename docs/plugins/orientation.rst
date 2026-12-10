@@ -36,6 +36,19 @@ For the best experience, it is recommended that you decide what kind of
 link you want and set it at the beginning of your ``jdaviz`` session,
 rather than later.
 
+Spectral cubes shown in a 3D spectrum (cube) viewer are also supported, as long as
+the cube has a spatial (celestial) WCS (FITS WCS or GWCS, e.g. JWST ``s3d`` products):
+the orientation options then rotate the spatial axes of the cube, while slicing along
+the spectral axis continues to work. In that case, the hidden reference layers are 3D
+and combine the rotated spatial WCS with the spectral axis of the cube; as for images,
+the cubes are linked to them through a fast affine approximation unless it is not
+accurate to within a pixel or "Fast approximation" is disabled. Images (2D) and cubes (3D) are aligned
+independently: aligning by WCS creates a "Default orientation" layer (centered on
+the first loaded image) for image viewers and a "Default orientation (cube)" layer
+(centered on the first loaded cube) for cube viewers, and orientations created from
+the plugin apply to the kind of viewer that is selected (the labels of the layers
+used by cube viewers carry a ``(cube)`` suffix).
+
 For more details on linking, see :ref:`dev_glue_linking`.
 
 **Key Features:**

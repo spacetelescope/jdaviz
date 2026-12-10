@@ -4,7 +4,6 @@ from datetime import datetime, timezone
 
 import numpy as np
 from astropy import units as u
-from astropy.coordinates import SpectralCoord
 from astropy.modeling.fitting import TRFLSQFitter
 from astropy.modeling import Parameter
 from astropy.modeling.models import Gaussian1D
@@ -861,15 +860,17 @@ class SimpleAperturePhotometry(PluginTemplateMixin, ApertureSubsetSelectMixin,
         w = data.coords
         if self.is_cube:
             comp_data = self._cube_slice_data(comp, spectral_axis_index, self._cube_slice_ind)
+            if hasattr(reg, 'to_pixel'):
+                # sky regions (e.g. subsets drawn while the cube is aligned by WCS) are
+                # translated into the pixel frame of the cube through its celestial WCS,
+                # since the 2D slice cannot be paired with the 3D WCS downstream
+                reg = reg.to_pixel(get_spatial_wcs(w))
         else:  # 2D image
             comp_data = comp.data  # ny, nx
 
         if hasattr(reg, 'to_pixel'):
             sky_center = reg.center
-            if self.is_cube:
-                ycenter, xcenter, _ = w.world_to_pixel(sky_center, SpectralCoord(self._cube_wave))
-            else:  # images
-                xcenter, ycenter = w.world_to_pixel(sky_center)
+            xcenter, ycenter = w.world_to_pixel(sky_center)
         else:
             xcenter = reg.center.x
             ycenter = reg.center.y
@@ -946,14 +947,8 @@ class SimpleAperturePhotometry(PluginTemplateMixin, ApertureSubsetSelectMixin,
             # arrays and no unit handling applies downstream
             img_unit = None
 
-        # ApertureStats requires a 2D celestial WCS. The 3D WCS of a cube does
-        # not describe the 2D slice and is not needed for a pixel aperture.
-        # TODO: When WCS linking is enabled for cubes, the aperture may be a
-        # sky aperture. Pass the 2D celestial WCS of the slice here, e.g.,
-        # HighLevelWCSWrapper(SlicedLowLevelWCS(data.coords, slices)), which
-        # works for both FITS WCS and GWCS. The slices are in array order.
-        # Check that the pixel axes match the orientation of comp_data.
-        phot_wcs = None if self.is_cube else data.coords
+        # ApertureStats requires a 2D celestial WCS
+        phot_wcs = get_spatial_wcs(data.coords)
         phot_aperstats = ApertureStats(comp_data, aperture, wcs=phot_wcs, local_bkg=bg)
 
         # Some cols excluded, add back as needed

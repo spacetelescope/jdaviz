@@ -1086,12 +1086,24 @@ def layer_is_image_data(layer):
 
 
 def layer_is_wcs_only(layer):
-    return layer_is_2d(layer) and layer.meta.get(_wcs_only_label, False)
+    return layer_is_2d_or_3d(layer) and layer.meta.get(_wcs_only_label, False)
 
 
 def get_wcs_only_layer_labels(app):
     return [data.label for data in app.data_collection
             if layer_is_wcs_only(data)]
+
+
+def viewer_supports_orientation(viewer):
+    # NOTE: class names are compared (rather than isinstance) to avoid circular imports
+    return any(cls.__name__ in ('ImvizImageView', 'CubevizImageView')
+               for cls in viewer.__class__.__mro__)
+
+
+def viewer_orientation_ndim(viewer):
+    if any(cls.__name__ == 'CubevizImageView' for cls in viewer.__class__.__mro__):
+        return 3
+    return 2
 
 
 def hst_obstype(hdulist):
