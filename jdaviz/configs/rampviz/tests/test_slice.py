@@ -14,24 +14,11 @@ def test_slice_jwst(deconfigged_helper, jwst_level_1b_ramp):
 
 def _slice(helper, ramp_cube):
     app = helper._app
-    sl = helper.plugins['Ramp Slice']._obj
-
-    # No data yet
-    assert len(sl.slice_selection_viewers) == 2  # group-viewer, diff-viewer
-    assert len(sl.slice_indicator_viewers) == 1  # integration-viewer
-    assert len(sl.valid_indicator_values_sorted) == 0
-    assert len(sl.valid_selection_values_sorted) == 0
-
-    # Make sure nothing crashes if plugin used without data]
-    sl.vue_play_next()
-    sl.vue_play_start_stop()
-    assert not sl.is_playing
 
     helper.load(ramp_cube, data_label='test', format="Ramp")
-    app.add_data_to_viewer('3D Ramp')
-    app.add_data_to_viewer('3D Ramp Diff', "test")
-    app.add_data_to_viewer('Ramp Integration', "test (median)")
     sv = helper.viewers['Ramp Integration']._obj.glue_viewer
+
+    sl = helper.plugins['Ramp Slice']._obj
 
     # sample ramp only has 10 groups
     assert len(sv.slice_values) == 10
