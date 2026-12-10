@@ -70,7 +70,8 @@ jobs:
         python-version: '3.13'
     - name: Install base dependencies
       run: |
-        sudo apt-get install libportaudio2
+        sudo apt-get update
+        sudo apt-get install -y libportaudio2
         python -m pip install --upgrade pip
         python -m pip install tox
     - name: Test with tox
