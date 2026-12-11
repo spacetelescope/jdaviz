@@ -45,6 +45,9 @@ Supported File Formats
 - JWST imaging data (i2d files)
 - HST imaging data
 
+Images can also be loaded from Python objects that represent 2D arrays, 
+such as NumPy arrays or other array-like structures. See :ref:`loaders-source-python-object` for more information.
+
 UI Access
 =========
 
@@ -90,7 +93,9 @@ The ``Parent Dataset`` dropdown controls this behavior:
 See Also
 ========
 
+- :ref:`loaders-source-python-object` - For information on loading images from Python objects
 - :ref:`viewers-image` - For information on displaying images
 - :ref:`plugins-aperture_photometry` - For imaging aperture photometry
 - :ref:`plugins-compass` - For displaying compass
 - :ref:`plugins-orientation` - For changing orientation
+
