@@ -56,6 +56,8 @@ Bug Fixes
 
 - Small documentation improvements including extra cheatsheeet examples. [#4599]
 
+- Adds support for querying Roman data from astroquery. [#4544]
+
 Mosviz
 ^^^^^^
 
