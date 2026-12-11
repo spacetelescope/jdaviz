@@ -33,18 +33,32 @@ Usage
     regions = Regions.read('my_region.reg')
     jd.load(regions, format='Subset', subset_label='My Region')
 
+.. code-block:: python
+
+    import jdaviz
+    from regions import Regions
+
+    jd = jdaviz.show()
+
+    # Load a subset from a region file
+    jd.load('my_region.reg', format='Subset')
+
+    # Or load a regions object directly
+    regions = Regions.read('my_region.reg')
+    jd.load(regions, format='Subset', subset_label='My Region')
+
 Data Requirements
 =================
 
 The data should be either:
 
 - **Spatial regions**: For 2D image data, using the
-  `~regions.Regions` format with sky coordinates
+  `~regions.Regions` or `~regions.Region` format with pixel or sky coordinates
 - **Spectral regions**: For 1D or 2D spectral data,
   using `~specutils.SpectralRegion` format
 
-For spatial regions, the regions must have sky coordinates (not pixel coordinates)
-that can be converted to pixel coordinates in the target viewer.
+.. For spatial regions, the regions must have sky coordinates (not pixel coordinates)
+.. that can be converted to pixel coordinates in the target viewer.
 
 Supported File Formats
 ======================
@@ -53,7 +67,7 @@ Supported File Formats
 - FITS region files (.fits)
 - ECSV files for spectral regions (.ecsv)
 - STCS string format
-- Python objects: `~regions.Regions` or `~specutils.SpectralRegion`
+- Python objects: `~regions.Region`, `~regions.Regions` or `~specutils.SpectralRegion`
 
 The parser automatically detects the format based on file extension and content.
 
