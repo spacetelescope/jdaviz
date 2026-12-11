@@ -4,6 +4,8 @@
 
 :excl_platforms: desktop mast
 
+.. _loaders-source-python-object:
+
 ************************
 Loading Python Objects
 ************************
