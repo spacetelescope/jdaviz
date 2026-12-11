@@ -92,14 +92,14 @@ jobs:
       run: (cd standalone; touch pytest.ini; JUPYTER_PLATFORM_DIRS=1 pytest test_standalone.py --video=on)
 
     - name: Upload Test artifacts
-      if: github.event_name != 'pull_request'
+      if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: test-results-${{ contains(matrix.os, 'windows') && 'windows' || 'ubuntu' }}
         path: standalone/test-results
 
     - name: Upload jdaviz standalone (non-OSX)
-      if: github.event_name != 'pull_request'
+      if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: jdaviz-standalone-${{ contains(matrix.os, 'windows') && 'windows' || 'ubuntu' }}
@@ -114,7 +114,14 @@ jobs:
       matrix:
         os: [macos-latest]
     steps:
-  
+    # osx signing based on https://melatonin.dev/blog/how-to-code-sign-and-notarize-macos-audio-plugins-in-ci/
+    - name: Import Certificates (macOS)
+      uses: apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0
+      if: ${{ matrix.os == 'macos-latest' }}
+      with:
+        p12-file-base64: ${{ secrets.DEV_ID_APP_CERT }}
+        p12-password: ${{ secrets.DEV_ID_APP_PASSWORD }}
+
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0
@@ -134,56 +141,20 @@ jobs:
     - name: Install pyinstaller
       run: pip install "pyinstaller"
 
-    - name: Install dmgbuild
-      run: pip install dmgbuild==1.6.7
-
     - name: Create standalone binary
       env:
         DEVELOPER_ID_APPLICATION: ${{ secrets.DEVELOPER_ID_APPLICATION }}
       run: (cd standalone; pyinstaller ./jdaviz.spec)
-
-    - name: Run jdaviz cmd in background
-      if: ${{ matrix.os == 'macos-latest' }}
-      env:
-        ASTROPY_ALLOW_INTERNET: "False"
-      run: ./standalone/dist/Jdaviz.app/Contents/MacOS/jdaviz-cli --port=8765 --browser none &
-
-    - name: Install playwright
-      run: (pip install playwright; playwright install chromium)
-
-    - name: Install pytest
-      run: pip install pytest-playwright
-
-    - name: Wait for Solara to get online
-      uses: ifaxity/wait-on-action@a7d13170ec542bdca4ef8ac4b15e9c6aa00a6866 # v1.2.1
-      with:
-        resource: tcp:8765
-        timeout: 60000
-
-    - name: Test standalone
-      run: (cd standalone; touch pytest.ini; JUPYTER_PLATFORM_DIRS=1 pytest test_standalone.py --video=on)
-
-    - name: Upload Test artifacts
-      if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: test-results-macosx
-        path: standalone/test-results
-
-    #osx signing based on https://melatonin.dev/blog/how-to-code-sign-and-notarize-macos-audio-plugins-in-ci/
-    - name: Import Certificates (macOS)
-      uses: apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0
-      if: ${{ matrix.os == 'macos-latest' }}
-      with:
-        p12-file-base64: ${{ secrets.DEV_ID_APP_CERT }}
-        p12-password: ${{ secrets.DEV_ID_APP_PASSWORD }}
 
     - name: Codesign (OSX)
       if: ${{ matrix.os == 'macos-latest' }}
       run: |
         cd standalone/dist
         codesign --deep --force --options=runtime --entitlements ../entitlements.plist --sign ${{ secrets.DEVELOPER_ID_APPLICATION }} --timestamp Jdaviz.app
- 
+
+    - name: Install dmgbuild
+      run: pip install dmgbuild==1.6.7
+          
     - name: Create dmg (OSX)
       # if we do not call always() GHA will && with success()
       if: ${{ always() && (matrix.os == 'macos-latest') }}
@@ -215,6 +186,34 @@ jobs:
       if: ${{ matrix.os == 'macos-latest' }}
       run: |
         spctl -a -vvv -t execute standalone/dist/Jdaviz.app
+
+    - name: Run jdaviz cmd in background
+      if: ${{ matrix.os == 'macos-latest' }}
+      env:
+        ASTROPY_ALLOW_INTERNET: "False"
+      run: ./standalone/dist/Jdaviz.app/Contents/MacOS/jdaviz-cli --port=8765 --browser none &
+
+    - name: Install playwright
+      run: (pip install playwright; playwright install chromium)
+
+    - name: Install pytest
+      run: pip install pytest-playwright
+
+    - name: Wait for Solara to get online
+      uses: ifaxity/wait-on-action@a7d13170ec542bdca4ef8ac4b15e9c6aa00a6866 # v1.2.1
+      with:
+        resource: tcp:8765
+        timeout: 60000
+
+    - name: Test standalone
+      run: (cd standalone; touch pytest.ini; JUPYTER_PLATFORM_DIRS=1 pytest test_standalone.py --video=on)
+
+    - name: Upload Test artifacts
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: test-results-macosx
+        path: standalone/test-results
 
     - name: Upload jdaviz standalone (OSX)
       if: ${{ always() && (matrix.os == 'macos-latest') }}
