@@ -11,6 +11,8 @@ Mosviz
 
 API Changes
 -----------
+- `get_regions` now uses global display units by default. If this is not desired,
+  `use_display_units` can be set to `False`. [#4577]
 
 Mosviz
 ^^^^^^
@@ -47,6 +49,10 @@ Bug Fixes
 - Fix a UI problem that prevented the Line Lists plugin from rendering in some contexts. [#4585]
 
 - Fixed issues with installing the Windows and Linux versions of the standalone application.  [#4596]
+
+- Add ability for loaders to load region.Region subsets. [#4588]
+
+- Bump solara pin to fix sidebar tray width when running in the solara context. [#4593]
 
 Mosviz
 ^^^^^^
