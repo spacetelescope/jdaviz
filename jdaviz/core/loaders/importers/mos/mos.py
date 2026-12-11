@@ -463,39 +463,31 @@ class MOSImporter(BaseImporterToDataCollection):
             rows_by_product = {}
             matched_spectra = [[] for _ in ids]
             unmatched = []
-            for product_type in ('spectrum1d', 'spectrum2d'):
+            for product_type in ('spectrum1d', 'spectrum2d', 'image'):
+                is_image = product_type == 'image'
                 rows = [[] for _ in ids]
                 for data in imported_data[product_type]:
                     sid = _source_id(_metadata_value(data.meta, 'SOURCEID'))
                     matches = [i for i, row_id in enumerate(ids) if sid is not None
                                and sid == row_id]
-                    if not matches:
+                    if is_image and sid is None:
+                        if len(imported_data[product_type]) == 1:
+                            matches = list(range(len(ids)))
+                        else:
+                            key = ('PUPIL' if _metadata_value(data.meta, 'INSTRUME') == 'NIRISS'
+                                   else 'FILTER')
+                            value = _metadata_value(data.meta, key)
+                            matches = [i for i, spectra in enumerate(matched_spectra)
+                                       if value is not None and any(
+                                           value == _metadata_value(spectrum.meta, key)
+                                           for spectrum in spectra)]
+                    if not matches and not is_image:
                         unmatched.append(data.label)
                     for i in matches:
                         rows[i].append(data.label)
-                        matched_spectra[i].append(data)
+                        if not is_image:
+                            matched_spectra[i].append(data)
                 rows_by_product[product_type] = rows
-
-            images = imported_data['image']
-            image_rows = [[] for _ in ids]
-            for image in images:
-                sid = _source_id(_metadata_value(image.meta, 'SOURCEID'))
-                for i, row_id in enumerate(ids):
-                    if sid is not None:
-                        matches = sid == row_id
-                    elif len(images) == 1:
-                        matches = True
-                    else:
-                        key = ('PUPIL' if _metadata_value(image.meta, 'INSTRUME') == 'NIRISS'
-                               else 'FILTER')
-                        matches = any(
-                            _metadata_value(image.meta, key) is not None
-                            and _metadata_value(image.meta, key) ==
-                            _metadata_value(spectrum.meta, key)
-                            for spectrum in matched_spectra[i])
-                    if matches:
-                        image_rows[i].append(image.label)
-            rows_by_product['image'] = image_rows
 
             manager.set_viewer_data_columns(
                 catalog.label,

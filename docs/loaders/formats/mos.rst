@@ -87,5 +87,9 @@ Catalog Row Associations
 For each imported source catalog, the importer populates ``Data: <viewer>``
 columns for the selected image, 1D spectrum, and 2D spectrum viewers.
 
+Spectra and images are associated by ``SOURCEID``. An image without a source ID
+is shared by all rows if it is the only imported image; otherwise it is matched
+to each row's spectra by ``FILTER`` (or ``PUPIL`` for NIRISS).
+
 Select an active row in the table viewer to toggle which data is loaded
 and visible in the associated viewers.
