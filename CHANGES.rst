@@ -1,4 +1,4 @@
-5.1.1 (unreleased)
+5.1.1 (2026-12-11)
 ==================
 
 Bug Fixes
@@ -30,9 +30,6 @@ Bug Fixes
 
 - Fix loaders for Roman data models and ASDF files. [#4582]
 
-
-Mosviz
-^^^^^^
 
 5.1 (2026-11-18)
 ================
