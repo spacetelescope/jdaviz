@@ -28,6 +28,9 @@ Bug Fixes
 
 - Small documentation improvements including extra cheatsheeet examples. [#4599]
 
+- Fix loaders for Roman data models and ASDF files. [#4582]
+
+
 Mosviz
 ^^^^^^
 
