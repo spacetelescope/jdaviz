@@ -153,8 +153,8 @@ class ImageImporter(BaseImporterToDataCollection):
                                 'ver': None,
                                 'name_ver': key,
                                 'index': index,
-                                # note: obj contains all extensions here:
-                                'obj': input.tree['roman'],
+                                # note: obj contains the whole AsdfFile object:
+                                'obj': input,
                                 'data_hash': input.tree['roman']['meta']['filename'] + f"[{key}]"}
                                for index, key in enumerate(input['roman'].keys())]
             elif input_is_roman_imagemodel:
@@ -631,12 +631,12 @@ def _validate_fits_image2d(item):
 
 
 def _validate_asdf_image_ext(item):
-    asdf_roman = item.get('obj')
+    asdf_file = item.get('obj')
     extension = item.get('name')
 
     # if ASDF has WCS, check for two world dimensions
-    traverse_tree = asdf_roman
-    nested_keys = ['meta', 'wcs']
+    traverse_tree = asdf_file.tree
+    nested_keys = ['roman', 'meta', 'wcs']
     for key in nested_keys:
         traverse_tree = traverse_tree.get(key, {})
 
@@ -780,6 +780,21 @@ def _roman_asdf_2d_to_glue_data(file_obj, ext=None, try_gwcs_to_fits_sip=False):
             unit_info = unit_info[1]  # MJy / sr
         else:
             unit_info = ''
+
+    # if there's no unit identified by `schema_info` at this point, fall back
+    # on the metadata to identify the expected units
+    if unit_info == '':
+        if model_type == 'ScienceRawModel' or product_type == 'UNCAL':
+            unit_info = 'DN'
+        elif model_type == 'ImageModel' or product_type == 'l2':
+            if flux_calibration == 'INCOMPLETE':
+                unit_info = 'DN / s'
+            elif flux_calibration == 'COMPLETE':
+                unit_info = 'MJy / sr'
+            else:
+                unit_info = ''
+        elif model_type == 'MosaicModel' or product_type == 'p_visit_coadd':
+            unit_info = 'MJy / sr'
 
     units = u.Unit(unit_info)
     component = Component(np.asarray(ext_values), units=units)

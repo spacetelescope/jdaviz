@@ -200,7 +200,8 @@ def roman_level_3_asdf():
     tree['roman']['meta'] = dict(
         filename=data_model.meta['filename'],
         wcs=data_model.meta['wcs'],
-        product_type='p_visit_coadd'
+        product_type='p_visit_coadd',
+        model_type='MosaicModel'
     )
     return asdf.AsdfFile(tree)
 
