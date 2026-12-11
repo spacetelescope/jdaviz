@@ -61,6 +61,19 @@ Creating and Displaying
 
     jd.load('mydata.fits', format='1D Spectrum')
 
+API Hints
+---------
+
+**Enable API hints:**
+
+.. code-block:: python
+
+    jd.toggle_api_hints()  # Toggle on/off
+    jd.toggle_api_hints(enabled=True)  # Explicitly enable
+
+When enabled, API hints show you the equivalent Python code for UI interactions, making it easy
+to automate your workflows.
+
 Loading Data
 ------------
 
@@ -96,6 +109,15 @@ Loading Data
     ldr.format = 'Image'
     ldr.load()
 
+**Using batch load for multiple files:**
+
+.. code-block:: python
+
+    with jd.batch_load():
+        for filepath in filepaths:
+            jd.load(filepath, format='Image')
+    jd.show()
+
 **Using loaders for astroquery with Gaia:**
 
 .. code-block:: python
@@ -120,6 +142,29 @@ Loading Data
     ldr.importer.viewer.create_new = 'Source Catalog Table'
     ldr.importer.viewer.new_label = 'Source Catalog Table'
     ldr.load()
+
+Accessing data
+---------------
+
+**Accessing data**
+
+.. code-block:: python
+
+    datasets = jd.datasets
+    data = datasets['datasetname'].get_data()
+
+**Accessing data labels**
+
+.. code-block:: python
+
+    datasets = jd.viewers['Image'].data_menu.data_labels_loaded
+
+**Accessing visibile data labels**
+
+.. code-block:: python
+
+    datasets = jd.viewers['Image'].data_menu.data_labels_visible
+
 
 Working with Plugins
 --------------------
@@ -171,6 +216,106 @@ Working with Viewers
     viewer.viewer_label = 'my scatterplot'
     viewer()
 
+
+Accessing the data menu 
+------------------------
+
+**Access data menu:**
+
+.. code-block:: python
+
+    data_menu = jd.viewers['Image'].data_menu
+
+**Add data:**
+
+.. code-block:: python
+
+    data_menu = jd.viewers['Image'].data_menu
+    data_menu.add_data('dataset name')
+
+**Remove data from viewer:**
+
+.. code-block:: python
+
+    data_menu = jd.viewers['Image'].data_menu
+    data_menu.layer = ['dataset name']
+    data_menu.remove_from_viewer()
+
+**Remove data from app:**
+
+.. code-block:: python
+
+    data_menu = jd.viewers['Image'].data_menu
+    data_menu.layer = ['dataset name']
+    data_menu.remove_from_app()
+
+**Toggle visibility:**
+
+.. code-block:: python
+
+    data_menu = jd.viewers['Image'].data_menu
+    data_menu.set_layer_visibility('dataset name', False) # turn visibility off. Set to True to turn on
+
+**Rename dataset:**
+
+.. code-block:: python
+
+    data_menu = jd.viewers['Image'].data_menu
+    data_menu.rename('dataset name', 'new name')
+
+
+Changing plot options
+---------------------
+
+**Access Plot Options**
+
+.. code-block:: python
+
+    plg = jd.plugins['Plot Options']
+
+**Set plot options**
+
+.. code-block:: python
+
+    plg = jd.plugins['Plot Options']
+    plg.viewer = 'Image'
+    plg.layer = 'dataset name'
+    plg.image_colormap = 'viridis'
+    plg.image_opacity = 1
+    plg.stretch_function = 'Linear'
+    plg.stretch_vmin = 0
+    plg.stretch_vmax = 8
+
+**Set image bounds**
+
+.. code-block:: python
+
+    plg = jd.plugins['Plot Options']
+    plg.viewer = 'Image'
+    plg.zoom_center_x = 259 # degrees when in WCS orientation, pixels in pixel orientation
+    plg.zoom_center_y = 43 # degrees
+    plg.zoom_radius = 0.05 # degrees
+
+**Set spectrum bounds**
+
+.. code-block:: python
+
+    plg = jd.plugins['Plot Options']
+    plg.viewer = '1D Spectrum'
+    plg.x_min = 1 
+    plg.x_max = 5
+    plg.y_min = 0
+    plg.y_max = 10
+
+**Multi-select datasets**
+
+.. code-block:: python
+
+    plg = jd.plugins['Plot Options']
+    plg.viewer = 'Image'
+    plg.layer.multiselect = True
+    plg.layer = ['dataset name1', 'dataset name2']
+
 Working with Subsets
 --------------------
 
@@ -215,16 +360,4 @@ Exporting Data
     data_api = jd.datasets['datasetname']
     data = jd.datasets['datasetname'].get_data()
 
-API Hints
----------
-
-**Enable API hints:**
-
-.. code-block:: python
-
-    jd.toggle_api_hints()  # Toggle on/off
-    jd.toggle_api_hints(enabled=True)  # Explicitly enable
-
-When enabled, API hints show you the equivalent Python code for UI interactions, making it easy
-to automate your workflows.
 

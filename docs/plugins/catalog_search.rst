@@ -57,7 +57,8 @@ API Access
 
 .. code-block:: python
 
-    plg = imviz.plugins['Catalog Search']
+    import jdaviz as jd
+    plg = jd.plugins['Catalog Search']
     plg.catalog = 'Gaia DR3'
     plg.radius = 30  # arcseconds
     plg.search()
@@ -68,8 +69,3 @@ API Access
 .. plugin-api-refs::
    :module: jdaviz.configs.imviz.plugins.catalogs.catalogs
    :class: Catalogs
-
-See Also
-========
-
-* :ref:`imviz-catalogs` - Detailed Imviz catalog documentation

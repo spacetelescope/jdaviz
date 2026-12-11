@@ -26,6 +26,8 @@ Bug Fixes
 
 - Bump solara pin to fix sidebar tray width when running in the solara context. [#4593]
 
+- Small documentation improvements including extra cheatsheeet examples. [#4599]
+
 Mosviz
 ^^^^^^
 
