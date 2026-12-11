@@ -26,7 +26,18 @@ Mosviz
 Other Changes and Additions
 ---------------------------
 
-5.1.1 (unreleased)
+
+5.1.2 (unreleased)
+==================
+
+Bug Fixes
+---------
+
+Mosviz
+^^^^^^
+
+
+5.1.1 (2026-12-11)
 ==================
 
 Bug Fixes
