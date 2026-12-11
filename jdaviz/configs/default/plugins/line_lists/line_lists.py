@@ -196,6 +196,9 @@ class LineListTool(PluginTemplateMixin, ViewerSelectMixin, CustomToolbarToggleMi
         msg : `glue.core.Message`
             The glue message passed to this callback method.
         """
+        from jdaviz.core.spectral_line_layers import is_spectral_line_table
+        if msg is not None and is_spectral_line_table(getattr(msg, 'data', None)):
+            return
         self._set_relevant()
         if self.disabled_msg or self.irrelevant_msg:
             return

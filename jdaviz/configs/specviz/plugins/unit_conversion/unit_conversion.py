@@ -4,6 +4,7 @@ from astropy import units as u
 from glue.core import Data as glue_core_data
 from glue.core.message import DataCollectionDeleteMessage
 from glue.core.subset_group import GroupedSubset
+from glue.viewers.common.line_layers import LineLayerState
 from glue.viewers.scatter.state import ScatterLayerState
 from glue_jupyter.bqplot.image import BqplotImageView
 from specreduce import tracing
@@ -272,7 +273,7 @@ class UnitConversion(PluginTemplateMixin):
             if not isinstance(v, (JdavizProfileView, BqplotImageView)):
                 continue
             for layer in v.layers:
-                if (isinstance(layer.state, ScatterLayerState)
+                if (isinstance(layer.state, (ScatterLayerState, LineLayerState))
                         or isinstance(layer.layer, GroupedSubset)):
                     continue
                 label = layer.layer.label
@@ -433,6 +434,10 @@ class UnitConversion(PluginTemplateMixin):
         self._reset_units_to_remaining_data()
 
     def _on_add_data_to_viewer(self, msg):
+        from jdaviz.core.line_layers import is_line_layer
+        if is_line_layer(msg.viewer, msg.data):
+            # Line layers have no flux axis to initialize unit controls.
+            return
 
         # toggle warning message for cubes without PIXAR_SR defined
         if self.config == 'cubeviz':
