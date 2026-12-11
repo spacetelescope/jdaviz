@@ -7,8 +7,10 @@ import ipywidgets.widgets.widget as _widget_mod
 from comm import DummyComm
 
 import pytest
+from astropy import units as u
 from astropy.io import fits
 from astropy.units.quantity import Quantity
+from numpy.testing import assert_allclose
 
 from jdaviz.configs.imviz.plugins.parsers import HAS_ROMAN_DATAMODELS
 from jdaviz.core.loaders import SpectrumImporter
@@ -17,7 +19,8 @@ from jdaviz.utils import (alpha_index, download_uri_to_path,
                           has_wildcard, wildcard_match, _clean_data_for_hash,
                           create_data_hash, parallelize_calculation,
                           in_ra_comps, in_dec_comps,
-                          suppress_widget_comms, SnackbarQueue)
+                          suppress_widget_comms, SnackbarQueue, get_viewer_fov_radius,
+                          _get_celestial_wcs)
 from jdaviz.core.events import SnackbarMessage
 
 
@@ -548,3 +551,75 @@ class TestSnackbarQueue:
         self._put('suppressed')
         assert self.history_texts == ['suppressed']
         assert not self.state.snackbar['show']
+
+
+class TestGetViewerFovRadius:
+
+    @pytest.fixture(autouse=True)
+    def _setup(self, deconfigged_helper):
+        self.helper = deconfigged_helper
+
+    def _load_data(self, data, data_format):
+        self.helper.load(data, format=data_format)
+        self.state = self.helper.viewers[data_format]._obj.glue_viewer.state
+        self.wcs = _get_celestial_wcs(self.state.reference_data.coords)
+
+    def _radius(self, limits=None, center_xy=None, **kwargs):
+        if limits is not None:
+            self.state.x_min, self.state.x_max, self.state.y_min, self.state.y_max = limits
+        center = None if center_xy is None else self.wcs.pixel_to_world(*center_xy)
+        return get_viewer_fov_radius(self.state, center, **kwargs)
+
+    @pytest.mark.parametrize(('limits', 'center_xy', 'expected_arcsec'), [
+        # limits are not clipped to data bounds
+        ((-50, 60, -50, 60), None, 55 * np.sqrt(2)),
+        ((2, 4, 2, 4), None, np.sqrt(2)),
+        # viewer entirely at negative pixels (e.g., another image aligned by WCS)
+        ((-60, -40, -60, -40), None, 10 * np.sqrt(2)),
+        # off-center: radius grows to still cover the farthest corner
+        ((-50, 50, -50, 50), (10, 10), 60 * np.sqrt(2)),
+    ])
+    def test_radius(self, image_hdu_wcs, limits, center_xy, expected_arcsec):
+        self._load_data(image_hdu_wcs, 'Image')
+        radius = self._radius(limits, center_xy)
+        assert radius.unit == u.deg
+        assert_allclose(radius.to_value(u.arcsec), expected_arcsec, rtol=1e-4)
+
+    def test_radius_cube(self, spectrum1d_cube):
+        self._load_data(spectrum1d_cube, '3D Spectrum')
+        # 4 x 2 spatial pixels of 0.36 arcsec: limits (-0.5, 3.5) and (-0.5, 1.5)
+        radius = self._radius(wcs=self.wcs)
+        assert_allclose(radius.to_value(u.arcsec), np.hypot(2, 1) * 0.36, rtol=1e-4)
+
+    @pytest.mark.parametrize('limits', [
+        (10, 10, 0, 10),  # x_min >= x_max
+        (None, 10, 0, 10),
+    ])
+    def test_returns_none(self, image_hdu_wcs, limits):
+        self._load_data(image_hdu_wcs, 'Image')
+        assert self._radius(limits) is None
+
+    def test_no_reference_data(self, image_hdu_wcs):
+        self._load_data(image_hdu_wcs, 'Image')
+        self.helper.new_viewers['Image']()
+        new_state = self.helper.viewers['Image (1)']._obj.glue_viewer.state
+        assert get_viewer_fov_radius(new_state) is None
+
+    def test_nan_corners(self, image_hdu_wcs):
+        class _NaNWCS:
+            # mimics a GWCS that returns NaN outside its bounding box
+            def __init__(self, wcs, mask):
+                self.wcs, self.mask = wcs, mask
+
+            def pixel_to_world(self, x, y):
+                return self.wcs.pixel_to_world(np.where(self.mask, np.nan, x), y)
+
+        self._load_data(image_hdu_wcs, 'Image')
+        # corners are (0, 0), (0, 10), (10, 10), (10, 0): drop the farthest one
+        limits = (0, 10, 0, 10)
+        radius = self._radius(limits, (0, 0),
+                              wcs=_NaNWCS(self.wcs, [False, False, True, False]))
+        assert_allclose(radius.to_value(u.arcsec), 10, rtol=1e-4)
+
+        with pytest.warns(RuntimeWarning, match='All-NaN slice encountered'):
+            assert self._radius(limits, (0, 0), wcs=_NaNWCS(self.wcs, [True] * 4)) is None
