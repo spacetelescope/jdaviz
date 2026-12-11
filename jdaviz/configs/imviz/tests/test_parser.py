@@ -560,6 +560,11 @@ def test_load_image_imviz_without_format(deconfigged_helper, tmp_path):
 
 
 @pytest.mark.skipif(not HAS_ROMAN_DATAMODELS, reason="roman_datamodels is not installed")
-def test_roman_parser(imviz_helper, roman_imagemodel):
-    imviz_helper.load_data(roman_imagemodel, data_label='roman_wfi_image_model', ext='data')
-    assert len(imviz_helper._app.data_collection) == 1
+def test_roman_parser(deconfigged_helper, roman_level_3_datamodel):
+    deconfigged_helper.load(
+        roman_level_3_datamodel,
+        format='Image',
+        data_label='roman_wfi_image_model',
+        extension='data'
+    )
+    assert len(deconfigged_helper._app.data_collection) == 1
