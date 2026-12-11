@@ -54,6 +54,9 @@ Supported File Formats
 - JWST MIRI and NIRSpec IFU data (s3d files)
 - Other IFU instrument data cubes
 
+3D spectra can also be loaded from Python objects that represent 3D arrays, 
+such as NumPy arrays or other array-like structures. See :ref:`loaders-source-python-object` for more information.
+
 .. _loaders-format-3d-spectrum-dataparsing:
 
 Data Parsing
@@ -146,6 +149,7 @@ UI Access
 See Also
 ========
 
+- :ref:`loaders-source-python-object` - For information on loading 3D spectra from Python objects
 - :ref:`viewers-spectrum_3d` - For information on displaying spectral cubes
 - :ref:`plugins-spectral_extraction_3d` - For extracting 1D spectra from 3D data
 - :ref:`plugins-moment_maps` - For creating moment maps
