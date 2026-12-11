@@ -12,9 +12,10 @@ from jdaviz.core.events import NewViewerMessage
 from jdaviz.core.registries import loader_importer_registry, viewer_registry
 from jdaviz.core.loaders.resolvers import find_matching_resolver
 from jdaviz.core.loaders.importers import BaseImporterToDataCollection
+from jdaviz.core.loaders.importers.source_catalog.row_link import get_catalog_row_link_manager
 from jdaviz.core.template_mixin import ViewerSelectCreateNew, with_spinner
 from jdaviz.core.user_api import ImporterUserApi
-from jdaviz.utils import in_dec_comps, in_ra_comps
+from jdaviz.utils import PRIHDR_KEY, in_dec_comps, in_ra_comps
 
 
 __all__ = ['MOSImporter']
@@ -59,6 +60,16 @@ _LABEL_SEPARATORS = '_-.'
 
 # data label suffix for the source catalog built from the imported data
 _CATALOG_FROM_INPUT_SUFFIX = '_catalog'
+
+
+def _source_id(value):
+    return str(value).strip() if value is not None else None
+
+
+def _metadata_value(metadata, key):
+    header = metadata.get('header', {})
+    primary = metadata.get(PRIHDR_KEY, {})
+    return metadata.get(key, header.get(key, primary.get(key)))
 
 
 def _iter_input_files(dir_path):
@@ -429,42 +440,66 @@ class MOSImporter(BaseImporterToDataCollection):
         else:
             self._loader_message(f"{n_files} files imported.", color='success')
 
-    def _show_single_layer_per_viewer(self, preexisting_labels, imported_labels):
-        """
-        Match the behavior of the original mosviz configuration by leaving only the
-        first of the newly imported entries visible in each viewer. All entries
-        remain loaded in the viewer and can be toggled back on from its data menu.
-        """
-        # map viewer label to the entries already loaded in the viewer before import
-        # to avoid hiding any data the user previously loaded
-        for viewer_label, preexisting in preexisting_labels.items():
-            viewer = self._app._jdaviz_helper.viewers.get(viewer_label)
-            if viewer is None:
-                continue
-            data_menu = viewer.data_menu
-            if not hasattr(data_menu, 'set_layer_visibility'):
-                # e.g. table viewers don't support toggling layer visibility
-                continue
-            # the first (alphabetically) imported entry remains visible. Anything
-            # else added by this import (including auto-extracted spectra) is hidden
-            loaded = data_menu.data_labels_loaded
-            imported = imported_labels.get(viewer_label, [])
-            keep_visible = next((label for label in imported if label in loaded), None)
-            for label in loaded:
-                if label == keep_visible:
-                    continue
-                if label in preexisting and label not in imported:
-                    # an entry that was overwritten by this import is both
-                    # preexisting and imported, and must be treated as imported,
-                    # otherwise re-importing a directory leaves every entry visible
-                    continue
-                # TODO: There's a synchronization issue between layer visibility state and the
-                #   rendered view (specifically for 1D spectra). Users will need to manually toggle
-                #   visibility in the data menu to refresh the viewer state.
-                data_menu.set_layer_visibility(label, visible=False)
+    def _select_first_catalog_row(self, catalogs, viewer_labels):
+        if not catalogs:
+            return
+        catalog = catalogs[0]
+        for viewer_label in viewer_labels:
+            self._app.add_data_to_viewer(viewer_label, catalog.label, clear_other_data=True)
+            viewer = self._app.get_viewer(viewer_label)
+            viewer.widget_table.checked = []
+            if catalog.size:
+                viewer.toolbar.active_tool_id = 'jdaviz:table_row_select'
+                viewer.widget_table.checked = [0]
 
-    def _import_file(self, file_info, viewers_by_product_type, data_label_prefix,
-                     failures, imported_labels):
+    def _populate_catalog_associations(self, imported_data, viewers_by_product_type):
+        """Associate imported products by source ID, never by file or row order."""
+        if not imported_data['catalog']:
+            return
+        manager = get_catalog_row_link_manager(self._app)
+        for catalog in imported_data['catalog']:
+            ids = [_source_id(value) if catalog.meta['_mos_has_source_ids'] else None
+                   for value in catalog['ID']]
+            rows_by_product = {}
+            matched_spectra = [[] for _ in ids]
+            unmatched = []
+            for product_type in ('spectrum1d', 'spectrum2d', 'image'):
+                is_image = product_type == 'image'
+                rows = [[] for _ in ids]
+                for data in imported_data[product_type]:
+                    sid = _source_id(_metadata_value(data.meta, 'SOURCEID'))
+                    matches = [i for i, row_id in enumerate(ids) if sid is not None
+                               and sid == row_id]
+                    if is_image and sid is None:
+                        if len(imported_data[product_type]) == 1:
+                            matches = list(range(len(ids)))
+                        else:
+                            key = ('PUPIL' if _metadata_value(data.meta, 'INSTRUME') == 'NIRISS'
+                                   else 'FILTER')
+                            value = _metadata_value(data.meta, key)
+                            matches = [i for i, spectra in enumerate(matched_spectra)
+                                       if value is not None and any(
+                                           value == _metadata_value(spectrum.meta, key)
+                                           for spectrum in spectra)]
+                    if not matches and not is_image:
+                        unmatched.append(data.label)
+                    for i in matches:
+                        rows[i].append(data.label)
+                        if not is_image:
+                            matched_spectra[i].append(data)
+                rows_by_product[product_type] = rows
+
+            manager.set_viewer_data_columns(
+                catalog.label,
+                {viewer: rows_by_product[product_type]
+                 for product_type in rows_by_product
+                 for viewer in viewers_by_product_type.get(product_type, [])})
+            if unmatched:
+                self._loader_message(
+                    f"No matching source ID in '{catalog.label}' for: {', '.join(unmatched)}.",
+                    color='warning')
+
+    def _import_file(self, file_info, data_label_prefix, failures, imported_data):
         """
         Import a single MOS product by deferring to the existing single-file
         importer for its format, tracking failures and (per-viewer) the labels of
@@ -479,7 +514,9 @@ class MOSImporter(BaseImporterToDataCollection):
             # extraction is skipped unless explicitly requested by the user
             kwargs['auto_extract'] = self.auto_extract_2d
             if self.auto_extract_2d:
-                kwargs['ext_viewer'] = viewers_by_product_type.get('spectrum1d', [])
+                # we want to auto-extract on import but not add to
+                # viewers until an active row selection is made
+                kwargs['ext_viewer'] = []
 
         importer = None
         try:
@@ -496,8 +533,15 @@ class MOSImporter(BaseImporterToDataCollection):
             # Apply any other kwargs (similar to using .load() with kwargs)
             importer._apply_kwargs({
                 'data_label': data_label,
-                'viewer': viewers_by_product_type[product_type],
+                'viewer': [],
                 **kwargs})
+            if product_type == 'catalog':
+                id_columns = {name.lower(): name for name in importer.input_as_table.colnames}
+                for name in ('label', 'id', 'source_id', 'sourceid'):
+                    if name in id_columns:
+                        importer.col_id.selected = id_columns[name]
+                        break
+            previous_data = {data.label: data for data in self._app.data_collection}
             resolver.load()
 
         except Exception as e:  # nosec
@@ -505,8 +549,27 @@ class MOSImporter(BaseImporterToDataCollection):
             self._loader_message(f"Failed to import '{filename}': {e}",
                                  color='error', traceback=e)
         else:
-            for viewer_label in viewers_by_product_type[product_type]:
-                imported_labels[viewer_label].append(data_label)
+            loaded = [data for data in self._app.data_collection
+                      if previous_data.get(data.label) is not data]
+            products = [data for data in loaded
+                        if data.meta.get('_importer') == importer.__class__.__name__
+                        and not (product_type == 'spectrum2d'
+                                 and data.meta.get('_data_type') == '1D Spectrum')]
+            imported_data[product_type].extend(products)
+            if product_type == 'catalog':
+                for data in products:
+                    data.meta['_mos_has_source_ids'] = (
+                        importer.col_id.selected != 'Default (index)')
+            elif product_type == 'spectrum2d' and self.auto_extract_2d and products:
+                extracted = [data for data in loaded
+                             if data.meta.get('_importer') == importer.__class__.__name__
+                             and data.meta.get('_data_type') == '1D Spectrum']
+                for data in extracted:
+                    for key in ('SOURCEID', 'INSTRUME', 'FILTER', 'PUPIL'):
+                        value = _metadata_value(products[0].meta, key)
+                        if value is not None:
+                            data.meta.setdefault(key, value)
+                imported_data['extracted1d'].extend(extracted)
         finally:
             if importer is not None:
                 self.loader_message_items = self.loader_message_items + [
@@ -530,7 +593,7 @@ class MOSImporter(BaseImporterToDataCollection):
                 continue
         return None
 
-    def _build_catalog_from_input(self, imported_labels):
+    def _build_catalog_from_input(self, imported_data):
         """
         Build a source catalog from the metadata of the newly imported entries.
 
@@ -543,8 +606,7 @@ class MOSImporter(BaseImporterToDataCollection):
         `~astropy.table.QTable` or None
             None if no entry provides both a source ID and a sky position.
         """
-        labels = {label for viewer_labels in imported_labels.values()
-                  for label in viewer_labels}
+        labels = {data.label for products in imported_data.values() for data in products}
 
         # keyed by source ID so that each source appears only once, in import order
         positions = {}
@@ -571,24 +633,28 @@ class MOSImporter(BaseImporterToDataCollection):
                        'RA': ras * u.deg,
                        'DEC': decs * u.deg})
 
-    def _load_catalog_from_input(self, imported_labels, data_label_prefix):
+    def _load_catalog_from_input(self, imported_data, data_label_prefix):
         """
-        Build and load a source catalog from the imported entries into the
-        viewer(s) selected in ``viewer_catalog``.
+        Build and load a source catalog from the imported entries.
         """
         try:
-            catalog = self._build_catalog_from_input(imported_labels)
+            catalog = self._build_catalog_from_input(imported_data)
             if catalog is None:
                 return
 
-            # only create a new viewer (if requested) once there's a catalog to show
-            viewers = self._resolve_viewers(self.viewer_catalog)
+            data_label = f"{data_label_prefix}{_CATALOG_FROM_INPUT_SUFFIX}"
+            previous = next((data for data in self._app.data_collection
+                             if data.label == data_label), None)
             self._app._jdaviz_helper.load(catalog,
                                           format='Source Catalog',
-                                          data_label=f"{data_label_prefix}"
-                                                     f"{_CATALOG_FROM_INPUT_SUFFIX}",
-                                          viewer=viewers,
+                                          data_label=data_label,
+                                          viewer=[],
                                           col_ra='RA', col_dec='DEC', col_id='ID')
+            data = self._app.data_collection[data_label]
+            if data is previous:
+                raise ValueError(f"Source catalog '{data_label}' was not loaded.")
+            data.meta['_mos_has_source_ids'] = True
+            return data
         except Exception as e:  # nosec
             self._loader_message(f"Failed to build source catalog from imported data: {e}",
                                  color='warning', traceback=e)
@@ -598,8 +664,7 @@ class MOSImporter(BaseImporterToDataCollection):
         if self.data_label_invalid_msg:
             raise ValueError(self.data_label_invalid_msg)
 
-        # create any requested new viewers up-front so that all files of a given
-        # product type end up in the same viewer
+        # Resolve viewer references before creating association columns.
         viewers_by_product_type = {
             product_type: self._resolve_viewers(viewer_select)
             for product_type, viewer_select in self._viewer_select_by_product_type.items()
@@ -610,30 +675,8 @@ class MOSImporter(BaseImporterToDataCollection):
         failures = []
         data_label_prefix = self.data_label_value.strip()
 
-        def _viewer_data_labels(viewer_label):
-            """
-            Labels of the data entries currently loaded.
-            """
-            viewer = self._app._jdaviz_helper.viewers.get(viewer_label)
-            if viewer is None:
-                return []
-            return list(viewer.data_menu.data_labels_loaded)
-
-        # record what was already in each viewer so that only the newly imported
-        # entries have their visibility managed below
-        preexisting_labels = {viewer_label: _viewer_data_labels(viewer_label)
-                              for viewer_labels in viewers_by_product_type.values()
-                              for viewer_label in viewer_labels}
-        imported_labels = {viewer_label: [] for viewer_label in preexisting_labels}
-
-        # auto-extraction requires the 2D Spectral Extraction plugin to see the
-        # newly loaded 2D spectrum, which is not the case while within
-        # ``batch_load``, so those imports are deferred until after the batch
-        def _defer(file_info):
-            return self.auto_extract_2d and file_info['product_type'] == 'spectrum2d'
-
-        batched = [file_info for file_info in self.mos_files if not _defer(file_info)]
-        deferred = [file_info for file_info in self.mos_files if _defer(file_info)]
+        imported_data = {product_type: [] for product_type in _MOS_PRODUCTS}
+        imported_data['extracted1d'] = []
 
         # avoid overwhelming the user with popups from every file. Messages are still logged
         # to the history and the individual importers' banners are collected in this banner.
@@ -642,19 +685,22 @@ class MOSImporter(BaseImporterToDataCollection):
         snackbar_queue.suppress_popups = True
         try:
             with self._app._jdaviz_helper.batch_load():
-                for file_info in batched:
-                    self._import_file(file_info, viewers_by_product_type, data_label_prefix,
-                                      failures, imported_labels)
+                for file_info in self.mos_files:
+                    self._import_file(file_info, data_label_prefix, failures, imported_data)
 
-            for file_info in deferred:
-                self._import_file(file_info, viewers_by_product_type, data_label_prefix,
-                                  failures, imported_labels)
+            def finish_import():
+                imported_data['spectrum1d'].extend(imported_data.pop('extracted1d'))
+                if 'catalog' not in self.product_types:
+                    catalog = self._load_catalog_from_input(imported_data, data_label_prefix)
+                    if catalog is not None:
+                        imported_data['catalog'].append(catalog)
+                        viewers_by_product_type['catalog'] = self._resolve_viewers(
+                            self.viewer_catalog)
+                self._populate_catalog_associations(imported_data, viewers_by_product_type)
+                self._select_first_catalog_row(
+                    imported_data['catalog'], viewers_by_product_type.get('catalog', []))
+                self._report_import_summary(failures)
 
-            self._show_single_layer_per_viewer(preexisting_labels, imported_labels)
-
-            if 'catalog' not in self.product_types:
-                self._load_catalog_from_input(imported_labels, data_label_prefix)
+            self._app._jdaviz_helper._run_after_batch_load(finish_import)
         finally:
             snackbar_queue.suppress_popups = suppress_popups
-
-        self._report_import_summary(failures)

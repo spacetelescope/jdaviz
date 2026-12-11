@@ -61,6 +61,7 @@ class CatalogRowLinkManager(HubListener):
         self.app = app
         # viewer_id -> (viewer, checked callback, data callback) for table viewers
         self._observed = {}
+        self._applying_row = 0
         app.state.add_callback('dev_mos_loader', self._on_dev_flag_changed)
 
         app.hub.subscribe(self, ViewerAddedMessage, handler=self._on_viewer_added)
@@ -239,7 +240,11 @@ class CatalogRowLinkManager(HubListener):
                 assoc_data = []
             labels = [lbl for lbl in _as_tuple(assoc_data)
                       if lbl and lbl in available_labels]
-            self._set_viewer_contents(target_viewer, labels)
+            self._applying_row += 1
+            try:
+                self._set_viewer_contents(target_viewer, labels)
+            finally:
+                self._applying_row -= 1
 
     def _ensure_viewer_column(self, catalog, viewer_ref, column_name=None):
         """Ensure a ``Data: <viewer_ref>`` column exists on ``catalog``.
@@ -319,7 +324,7 @@ class CatalogRowLinkManager(HubListener):
         the catalog's ``Data: <viewer_ref>`` column at the active row index so
         that selecting the same row later restores the exact viewer state.
         """
-        if not self._is_enabled:
+        if not self._is_enabled or self._applying_row:
             return
 
         viewer_ref = msg.viewer_reference
@@ -402,6 +407,11 @@ class CatalogRowLinkManager(HubListener):
             meta).  If ``False``, return any catalog loaded by the Source Catalog
             importer, including freshly imported ones with no link columns yet.
         """
+        table_data = getattr(getattr(viewer, 'widget_table', None), 'data', None)
+        if (table_data is not None
+                and table_data.meta.get('_importer') == 'SourceCatalogImporter'
+                and (not require_managed or _META_KEY in table_data.meta)):
+            return table_data
         if require_managed:
             return self._first_layer_data(viewer, lambda d: _META_KEY in d.meta)
         return self._first_layer_data(
