@@ -6,6 +6,8 @@ from traitlets import List, Unicode, observe
 from jdaviz.core.custom_traitlets import FloatHandleEmpty
 from jdaviz.core.events import AddDataMessage, RemoveDataMessage, DataRenamedMessage
 from jdaviz.core.registries import tray_registry
+from jdaviz.core.spectral_line_layers import (rename_spectral_line_component,
+                                             sync_spectral_line_components)
 from jdaviz.core.template_mixin import (PluginTemplateMixin, ViewerSelectMixin, LoadersMixin,
                                         EditableSelectPluginComponent)
 from jdaviz.core.user_api import PluginUserApi
@@ -146,7 +148,6 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
     def _on_line_table_changed(self, msg):
         if self._renaming_component:
             return
-        from jdaviz.core.spectral_line_layers import sync_spectral_line_components
         # Do not activate unplotted sources; the helper owns projection recursion.
         sync_spectral_line_components(self._app, msg.sender, create=False)
 
@@ -182,9 +183,10 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
         cid = self._get_data_component_id(data, col_name)
         self._track_component_column(data, col_name)
         if cid is None:
-            # IDs belong to this table, not the helper's global label-based cache.
+            # column does not exist yet
             data.add_component(Component(values, units=units), col_name)
         else:
+            # column exists, just update values
             data.get_component(cid).units = units
             data.update_components({cid: values})
 
@@ -252,8 +254,6 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
         self._update_component_lines()
 
     def _remove_component_column(self, lbl):
-        from jdaviz.core.spectral_line_layers import sync_spectral_line_components
-
         for data in self._get_all_line_tables():
             cid = self._get_data_component_id(data, self._component_col_name(lbl))
             if cid is not None:
@@ -273,9 +273,6 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
             self._add_component_column(lbl, data=data)
 
     def _on_component_rename(self, old_lbl, new_lbl):
-        from jdaviz.core.spectral_line_layers import (
-            rename_spectral_line_component, sync_spectral_line_components)
-
         info = self._components.pop(old_lbl, self._default_component_info())
         self._components[new_lbl] = info
 

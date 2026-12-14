@@ -70,6 +70,7 @@ from jdaviz.core.tools import ICON_DIR
 from jdaviz.core.user_api import UserApiWrapper, PluginUserApi
 from jdaviz.core.registries import tray_registry, viewer_registry, loader_resolver_registry
 from jdaviz.core.sonified_layers import SonifiedDataLayerArtist
+from jdaviz.core.spectral_line_layers import is_spectral_line_table
 from jdaviz.style_registry import PopoutStyleWrapper
 from jdaviz.utils import (
     get_subset_type, is_wcs_only, is_not_wcs_only, wcs_is_spectral,
@@ -5139,7 +5140,6 @@ class DatasetSelect(SelectPluginComponent):
             return False
 
         def layer_in_spectrum_viewer(data):
-            from jdaviz.core.spectral_line_layers import is_spectral_line_table
             if is_spectral_line_table(data):
                 return False
             if not len(self._app.get_viewer_reference_names()):

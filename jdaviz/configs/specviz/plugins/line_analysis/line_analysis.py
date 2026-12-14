@@ -22,6 +22,7 @@ from jdaviz.core.events import (AddDataMessage,
                                 SnackbarMessage)
 from jdaviz.core.marks import BaseSpectrumVerticalLine, PluginLine
 from jdaviz.core.registries import tray_registry
+from jdaviz.core.spectral_line_layers import is_spectral_line_table
 from jdaviz.core.template_mixin import (PluginTemplateMixin,
                                         DatasetSelectMixin,
                                         TableMixin,
@@ -191,7 +192,6 @@ class LineAnalysis(PluginTemplateMixin, DatasetSelectMixin, TableMixin,
                                  if isinstance(v, Spectrum1DViewer)]
 
     def _on_viewer_data_changed(self, msg):
-        from jdaviz.core.spectral_line_layers import is_spectral_line_table
         if msg is not None and is_spectral_line_table(msg.data):
             return
         self._set_relevant()

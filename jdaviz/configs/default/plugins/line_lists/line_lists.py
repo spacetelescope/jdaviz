@@ -22,6 +22,7 @@ from jdaviz.core.events import (AddDataMessage,
 from jdaviz.core.linelists import load_preset_linelist, get_linelist_metadata
 from jdaviz.core.marks import SpectralLine
 from jdaviz.core.registries import tray_registry
+from jdaviz.core.spectral_line_layers import is_spectral_line_table
 from jdaviz.core.template_mixin import (PluginTemplateMixin, ViewerSelectMixin,
                                         CustomToolbarToggleMixin)
 from jdaviz.core.tools import ICON_DIR
@@ -196,7 +197,6 @@ class LineListTool(PluginTemplateMixin, ViewerSelectMixin, CustomToolbarToggleMi
         msg : `glue.core.Message`
             The glue message passed to this callback method.
         """
-        from jdaviz.core.spectral_line_layers import is_spectral_line_table
         if msg is not None and is_spectral_line_table(getattr(msg, 'data', None)):
             return
         self._set_relevant()

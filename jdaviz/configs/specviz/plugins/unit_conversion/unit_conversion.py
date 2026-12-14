@@ -17,6 +17,7 @@ from jdaviz.core.custom_units_and_equivs import _eqv_flux_to_sb_pixel, _eqv_pixa
 from jdaviz.core.events import (GlobalDisplayUnitChanged, AddDataMessage,
                                 RemoveDataMessage, SliceValueUpdatedMessage,
                                 SnackbarMessage)
+from jdaviz.core.line_layers import is_line_layer
 from jdaviz.core.registries import tray_registry
 from jdaviz.core.template_mixin import (PluginTemplateMixin, UnitSelectPluginComponent,
                                         SelectPluginComponent, PluginUserApi)
@@ -434,7 +435,6 @@ class UnitConversion(PluginTemplateMixin):
         self._reset_units_to_remaining_data()
 
     def _on_add_data_to_viewer(self, msg):
-        from jdaviz.core.line_layers import is_line_layer
         if is_line_layer(msg.viewer, msg.data):
             # Line layers have no flux axis to initialize unit controls.
             return
