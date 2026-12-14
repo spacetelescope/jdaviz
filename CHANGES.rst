@@ -33,6 +33,8 @@ Other Changes and Additions
 Bug Fixes
 ---------
 
+- Fix data-layer hover effect in viewer data-menus. [#4617]
+
 Mosviz
 ^^^^^^
 
