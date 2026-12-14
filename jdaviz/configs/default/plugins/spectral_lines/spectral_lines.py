@@ -132,14 +132,14 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
         """Name of the line-table column corresponding to a component."""
         return f'observed wavelength:{lbl}'
 
-    def _get_line_table_data(self):
-        """The glue Data object for the spectral lines table, or None."""
+    def _get_selected_line_table(self):
+        """The glue Data object for the selected spectral lines table, or None."""
         if self.line_table and self.line_table in self._app.data_collection.labels:
             return self._app.data_collection[self.line_table]
         return None
 
-    def _line_table_data(self):
-        """Snapshot of original importer tables, excluding component projections."""
+    def _get_all_line_tables(self):
+        """All data collection entries from the Spectral Lines importer"""
         return [data for data in self._app.data_collection
                 if data.meta.get('_importer') == 'SpectralLinesImporter']
 
@@ -165,7 +165,7 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
         avoid building up precision errors).
         """
         if data is None:
-            data = self._get_line_table_data()
+            data = self._get_selected_line_table()
         if data is None:
             return
 
@@ -215,7 +215,7 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
         Rebuild ``component_lines`` (name, rest, observed wavelength, and
         visibility of each line) for the currently selected component.
         """
-        data = self._get_line_table_data()
+        data = self._get_selected_line_table()
         source_col = (data.meta.get('_jdaviz_loader_spectral_loc_col')
                       if data is not None else None)
         source_cid = (self._get_data_component_id(data, source_col)
@@ -254,7 +254,7 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
     def _remove_component_column(self, lbl):
         from jdaviz.core.spectral_line_layers import sync_spectral_line_components
 
-        for data in self._line_table_data():
+        for data in self._get_all_line_tables():
             cid = self._get_data_component_id(data, self._component_col_name(lbl))
             if cid is not None:
                 # Install the replacement primary link before Glue redraws
@@ -269,7 +269,7 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
 
     def _on_component_add(self, lbl):
         self._components.setdefault(lbl, self._default_component_info())
-        for data in self._line_table_data():
+        for data in self._get_all_line_tables():
             self._add_component_column(lbl, data=data)
 
     def _on_component_rename(self, old_lbl, new_lbl):
@@ -279,7 +279,7 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
         info = self._components.pop(old_lbl, self._default_component_info())
         self._components[new_lbl] = info
 
-        tables = self._line_table_data()
+        tables = self._get_all_line_tables()
         old_col = self._component_col_name(old_lbl)
         new_col = self._component_col_name(new_lbl)
         self._renaming_component = True
@@ -345,7 +345,7 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
                 self._syncing_component_info = False
         self._components.setdefault(self.component_selected, self._default_component_info())
         self._components[self.component_selected]['redshift'] = self.redshift
-        for data in self._line_table_data():
+        for data in self._get_all_line_tables():
             self._add_component_column(self.component_selected, data=data)
         self._update_component_lines()
 
