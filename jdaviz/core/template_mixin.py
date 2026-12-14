@@ -2756,7 +2756,7 @@ class LayerSelect(SelectPluginComponent):
         # Skip update if a subset rename is in progress
         if getattr(self._app, '_renaming_subset', False):
             return
-        self._update_items()
+        self._update_items(msg)
 
     def _on_subset_renamed(self, msg):
         # Find the subset in self.items and update the label
@@ -2808,9 +2808,28 @@ class LayerSelect(SelectPluginComponent):
     @observe('filters', 'sort_by')
     def _update_items(self, msg={}, remove_subset=None):
         # NOTE: _on_layers_changed is passed without a msg object during init
-        # TODO: if the message is a SubsetUpdateMessage, only act on those that require
-        # an update
-        # TODO: Handle changes to just one item without recompiling the whole thing
+        if (isinstance(msg, SubsetUpdateMessage) and msg.attribute == 'subset_state'
+                and remove_subset is None):
+            label = msg.subset.label
+            index = next((i for i, item in enumerate(self.items)
+                          if item['label'] == label and item.get('is_subset')), None)
+            should_be_listed = any(
+                layer.layer.label == label and self._is_valid_item(layer.layer) and
+                (self._app.state.layer_icons.get(label) or self.only_wcs_layers)
+                for viewer in self.viewer_objs
+                for layer in getattr(viewer, 'layers', [])
+            )
+            if should_be_listed and index is not None:
+                updated_item = self._layer_to_dict(label)
+                if updated_item != self.items[index]:
+                    items = self.items.copy()
+                    items[index] = updated_item
+                    self.items = items
+                self._clear_cache()
+                return
+            if not should_be_listed and index is None:
+                return
+
         manual_items = [{'label': label} for label in self.manual_options]
         # use getattr so the super() call above doesn't try to access the attr before
         # it is initialized:
