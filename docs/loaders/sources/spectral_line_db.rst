@@ -84,8 +84,8 @@ Results are filtered by any combination of:
 | ``wavelength_unit``  | Unit for the bounds: ``"Angstrom"``, ``"nm"``,      |
 |                      | ``"um"``                                            |
 +----------------------+-----------------------------------------------------+
-| ``science_case``     | Science case tag (e.g. ``"nebular"``); ``"(any)"`` |
-|                      | disables the filter. A line may have multiple tags.  |
+| ``science_case``     | Science case tag (e.g. ``"nebular"``); ``"(any)"``  |
+|                      | disables the filter. A line may have multiple tags. |
 +----------------------+-----------------------------------------------------+
 | ``element``          | Element or molecule tag (e.g. ``"H"``, ``"CO"``);   |
 |                      | ``"(any)"`` disables the filter                     |
