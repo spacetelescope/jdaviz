@@ -31,8 +31,8 @@
 
     <j-plugin-section-header>Query Database</j-plugin-section-header>
 
-    <j-flex-row justify="space-between">
-      <div style="width: 35%">
+    <j-flex-row justify="space-between" class="row-no-outside-padding">
+      <v-col cols="4" style="padding-left: 0;">
         <v-text-field
           variant="underlined"
           v-model="wavelength_min"
@@ -42,8 +42,8 @@
           type="number"
           dense
         ></v-text-field>
-      </div>
-      <div style="width: 35%">
+      </v-col>
+      <v-col cols="4" style="padding-left: 0;">
         <v-text-field
           variant="underlined"
           v-model="wavelength_max"
@@ -53,8 +53,8 @@
           type="number"
           dense
         ></v-text-field>
-      </div>
-      <div style="width: 28%">
+      </v-col>
+      <v-col cols="4">
         <plugin-select
           :items="wavelength_unit_items"
           v-model:selected="wavelength_unit_selected"
@@ -63,7 +63,7 @@
           :api_hints_enabled="api_hints_enabled"
           :show_if_single_entry="true"
         ></plugin-select>
-      </div>
+      </v-col>
     </j-flex-row>
 
     <plugin-select
