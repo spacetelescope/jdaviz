@@ -4,6 +4,8 @@
 Bug Fixes
 ---------
 
+- Clear the viewer toolbar highlight when the active subset is deleted. [#4621]
+
 Mosviz
 ^^^^^^
 
