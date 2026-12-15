@@ -35,6 +35,8 @@ Bug Fixes
 
 - Clear the viewer toolbar highlight when the active subset is deleted. [#4621]
 
+- Fix ASDF image loader for closed file streams. [#4623]
+
 Mosviz
 ^^^^^^
 
