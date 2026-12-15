@@ -93,7 +93,12 @@
     <j-flex-row class="row-no-outside-padding" justify="end" style="margin-top: 8px">
       <span
         v-if="search_status"
-        style="align-self: center; margin-right: 8px; font-size: 0.85em; color: gray;"
+        :style="{
+          alignSelf: 'center',
+          marginRight: '8px',
+          fontSize: '0.85em',
+          color: search_status.includes('found') ? 'gray' : 'red'
+        }"
       >
         {{ search_status }}
       </span>

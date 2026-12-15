@@ -185,6 +185,9 @@ class SpectralLineDatabaseResolver(BaseResolver):
         finally:
             self.search_results_loading = False
 
+        if wave_min is not None and wave_max is not None and wave_min > wave_max:
+            self.search_status = "Minimum wavelength cannot be greater than maximum wavelength."
+
         return self.search_results
 
     def stage_line(self, *args):
