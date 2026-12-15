@@ -762,15 +762,14 @@ def _roman_asdf_2d_to_glue_data(file_obj, ext=None, try_gwcs_to_fits_sip=False):
     model_type = meta.get('model_type', '')
     flux_calibration = meta.get('cal_step', {}).get('flux', '')
 
-    nested_keys = ['roman', ext, 'unit']
-    traverse_schema = file_obj.schema_info('unit')
-
-    for key in nested_keys:
-        traverse_schema = traverse_schema.get(key, {})
+    if hasattr(file_obj, 'get_schema'):
+        unit_schema = file_obj.get_schema().get(ext, {}).get('unit', '')
+    else:
+        unit_schema = ''
 
     # uncal and coadds will have one unique unit at this step,
     # cal files will have two possible units in a list:
-    unit_info = getattr(traverse_schema, 'info', '')
+    unit_info = getattr(unit_schema, 'info', '')
 
     # if cal file, identify which of the two units to adopt:
     if isinstance(unit_info, list) and (model_type == 'ImageModel' or product_type == 'l2'):
@@ -781,7 +780,7 @@ def _roman_asdf_2d_to_glue_data(file_obj, ext=None, try_gwcs_to_fits_sip=False):
         else:
             unit_info = ''
 
-    # if there's no unit identified by `schema_info` at this point, fall back
+    # if there's no unit identified by `get_schema` at this point, fall back
     # on the metadata to identify the expected units
     if unit_info == '':
         if model_type == 'ScienceRawModel' or product_type == 'UNCAL':
