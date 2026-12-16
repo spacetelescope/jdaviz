@@ -2465,6 +2465,7 @@ class PrivateApplication(VuetifyTemplate, HubListener):
                                            for key, value in self.state.viewer_icons.items()}
                 self.state.viewer_layout = rename_viewer(self.state.viewer_layout, old_id,
                                                          new_reference)
+            viewer_item = self._viewer_item_by_id(new_reference)
 
         if self.state.focus_viewer == old_reference:
             self.state.focus_viewer = new_reference
