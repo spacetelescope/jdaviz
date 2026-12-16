@@ -14,6 +14,11 @@ API Changes
 - `get_regions` now uses global display units by default. If this is not desired,
   `use_display_units` can be set to `False`. [#4577]
 
+- The viewer area is now rendered by Jdaviz's own viewer layout component instead of Golden Layout.
+  Viewer configuration files are unchanged. ``app.state.stack_items`` and the
+  ``golden_layout_state`` trait are replaced by ``app.state.viewer_layout``, a split-and-tab
+  tree of viewer IDs; viewer metadata lives only in ``app.state.viewer_items``. [#4460]
+
 Mosviz
 ^^^^^^
 
@@ -227,11 +232,6 @@ New Features
 - Prevent spatial subsets and spectral subsets from entering table viewer(s)
   data menu. Spatial subsets are only shown in Source Catalog Table viewers,
   and spectral subsets are only shown in Spectral Line Table viewers. [#4489]
-
-- The viewer area is now rendered by Jdaviz's own viewer layout component instead of Golden Layout.
-  Viewer configuration files are unchanged. ``app.state.stack_items`` and the
-  ``golden_layout_state`` trait are replaced by ``app.state.viewer_layout``, a split-and-tab
-  tree of viewer IDs; viewer metadata lives only in ``app.state.viewer_items``. [#4460]
 
 Bug Fixes
 ---------
