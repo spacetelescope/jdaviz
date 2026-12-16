@@ -1,5 +1,6 @@
 <template>
   <j-tray-plugin
+    :copy_api_icon="copy_api_icon"
     :description="docs_description"
     :link="docs_link || 'https://jdaviz.readthedocs.io/en/'+vdocs+'/'+config+'/plugins.html#ramp-extraction'"
     :uses_active_status="uses_active_status"

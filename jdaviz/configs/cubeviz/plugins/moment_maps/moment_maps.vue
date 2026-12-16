@@ -2,6 +2,7 @@
 </script>
 <template>
   <j-tray-plugin
+    :copy_api_icon="copy_api_icon"
     :config="config"
     plugin_key="Moment Maps"
     v-model:api_hints_enabled="api_hints_enabled"
