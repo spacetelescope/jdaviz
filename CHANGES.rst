@@ -35,6 +35,8 @@ Bug Fixes
 
 - Clear the viewer toolbar highlight when the active subset is deleted. [#4621]
 
+- Fix data-layer hover effect in viewer data-menus. [#4617]
+
 Mosviz
 ^^^^^^
 
