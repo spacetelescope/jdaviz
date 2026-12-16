@@ -32,24 +32,20 @@
               </div>
 
               <div v-for="(item, idx) in visible_layer_items_limited" :key="item.label + '-' + idx" class="viewer-label">
-                <v-tooltip location="left" :open-delay="300">
-                  <template v-slot:activator="{ on: labelOn, attrs: labelAttrs }">
-                    <span v-bind="labelAttrs" v-on="labelOn" style="float: right; display: inline-block">
-                      <j-layer-viewer-icon-stylized
-                        tooltip="View data layers and subsets"
-                        :label="item.label"
-                        :icon="item.icon"
-                        :visible="item.visible"
-                        :is_subset="item.is_subset"
-                        :colors="item.colors"
-                        :linewidth="item.linewidth"
-                        :cmap_samples="cmap_samples"
-                        btn_style="margin-bottom: 0px"
-                      />
-                    </span>
-                  </template>
-                  <span>{{ item.label }}</span>
-                </v-tooltip>
+                <span style="float: right">
+                  <j-layer-viewer-icon-stylized
+                    tooltip="View data layers and subsets"
+                    :label="item.label"
+                    :icon="item.icon"
+                    :visible="item.visible"
+                    :is_subset="item.is_subset"
+                    :colors="item.colors"
+                    :linewidth="item.linewidth"
+                    :cmap_samples="cmap_samples"
+                    btn_style="margin-bottom: 0px"
+                  />
+                </span>
+                <span class="invert-if-dark" style="margin-left: 30px; margin-right: 36px; line-height: 28px">{{item.label}}</span>
               </div>
               <div v-if="has_more_visible_items" class="viewer-label">
                 <span style="float: right; display: inline-block">
