@@ -61,7 +61,7 @@ def docking_server(tmp_path_factory):
 
 
 def test_viewer_docking(page: Page, docking_server):
-    """Dock, resize, cancel, maximize and close real viewers without remounting."""
+    """Dock, resize, cancel and close real viewers without remounting."""
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.set_viewport_size({'width': 1440, 'height': 1100})
@@ -145,10 +145,7 @@ def test_viewer_docking(page: Page, docking_server):
     assert inspect()['layout'] == resized
 
     pane = tab.locator('xpath=ancestor::section[1]')
-    pane.get_by_role('button', name='Maximize viewer').click()
-    assert inspect()['layout']['maximizedViewerId'] == 'comparison'
-    pane.get_by_role('button', name='Restore viewer').click()
-    assert inspect()['layout'] == resized
+    expect(pane.get_by_role('button', name='Maximize viewer')).to_have_count(0)
 
     main_width = expect_plot_fills_figure('imviz-0')
     pane.get_by_role('button', name='Close comparison', exact=True).click()

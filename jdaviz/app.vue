@@ -359,6 +359,7 @@
               :layout-reset="viewer_layout_reset"
               :viewers="state_viewer_items"
               :has-headers="state_settings.visible.tab_headers"
+              :maximizable="false"
               @update:layout="set_viewer_layout"
               @viewer-close="close_viewer"
             >

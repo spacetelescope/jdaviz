@@ -20,7 +20,7 @@
           </template>
           <div v-if="dropsTabAt(pane, pane.node.viewers.length)" class="jdz-viewer-layout__tab-placeholder"></div>
         </div>
-        <button type="button" class="jdz-viewer-layout__maximize"
+        <button v-if="maximizable" type="button" class="jdz-viewer-layout__maximize"
                 :aria-label="current.maximizedViewerId ? 'Restore viewer' : 'Maximize viewer'"
                 @click="maximize(pane.node.activeViewerId)">{{ current.maximizedViewerId ? '▣' : '□' }}</button>
       </header>
@@ -245,6 +245,7 @@ const props = defineProps({
   layout: { type: Object, required: true },
   viewers: { type: Array, required: true },
   hasHeaders: { type: Boolean, default: true },
+  maximizable: { type: Boolean, default: true },
   layoutReset: { type: Number, default: 0 },
 })
 const emit = defineEmits(['update:layout', 'viewer-close'])

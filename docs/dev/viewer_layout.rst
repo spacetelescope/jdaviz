@@ -3,7 +3,7 @@ Viewer layout
 
 Viewer docking is implemented in ``jdaviz/components/viewer_layout.vue``,
 registered as ``j-viewer-layout``. The component renders tabs, splits, splitters,
-and the maximize control, and keeps every viewer widget mounted in a flat layer
+and an optional maximize control, and keeps every viewer widget mounted in a flat layer
 keyed by viewer ID. Moving a tab changes where its widget is placed, not the
 widget itself.
 
@@ -71,7 +71,8 @@ neighbour, or the next one for the first tab. Tabs that do not fit scroll
 horizontally, viewers with ``closable: false`` have no close control, and dragging a
 tab out of a maximized stack restores the layout. Configurations with
 ``tab_headers: false`` render panes without headers, so tabs and the maximize
-control are unavailable there.
+control are unavailable there. Jdaviz turns the maximize control off with the
+component's ``maximizable`` prop, since focus mode serves the same purpose.
 
 Synchronization with Python
 ---------------------------
@@ -99,7 +100,7 @@ Testing
 ``jdaviz/core/tests/test_viewer_layout_app.py`` the application integration; both
 run with the regular suite. ``jdaviz/tests/test_viewer_docking.py`` drives real
 Imviz viewers with Playwright, served by ``jdaviz/tests/docking_app.py``: it docks,
-resizes, cancels, maximizes, and closes, and checks that the Python viewers,
+resizes, cancels, and closes, and checks that the Python viewers,
 widgets, and plot DOM nodes survive each edit. It is skipped unless
 ``pytest-playwright`` is installed; CI runs it in the ``browser`` tox environment.
 Locally, either ``tox -e browser`` or::
