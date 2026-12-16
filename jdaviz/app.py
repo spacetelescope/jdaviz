@@ -2467,13 +2467,13 @@ class PrivateApplication(VuetifyTemplate, HubListener):
                                                          new_reference)
             viewer_item = self._viewer_item_by_id(new_reference)
 
-        if self.state.focus_viewer == old_reference:
-            self.state.focus_viewer = new_reference
-
         viewer_window = self._viewer_store[viewer_item['id']]._viewer_window
         viewer_window.id = viewer_item['id']
         viewer_window.reference = viewer_item['reference']
         viewer_window.name = viewer_item['name']
+
+        if self.state.focus_viewer == old_reference:
+            self.state.focus_viewer = new_reference
 
         # update the viewer name attributes on the helper:
         old_viewer_ref_attrs = [

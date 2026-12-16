@@ -250,6 +250,7 @@ def test_existing_rename_api_preserves_viewer_and_widget(imviz_helper, monkeypat
     assert viewer._viewer_window.id == vid
     assert viewer._viewer_window.reference == 'renamed'
     assert app.state.focus_viewer == 'renamed'
+    assert viewer._viewer_window.focus_mode
     assert iter_viewer_ids(app.state.viewer_layout) == ('imviz-0', vid)
     assert app.state.viewer_layout['root']['activeViewerId'] == vid
     assert app.state.viewer_layout['maximizedViewerId'] == vid
