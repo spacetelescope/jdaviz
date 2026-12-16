@@ -946,7 +946,15 @@ class SimpleAperturePhotometry(PluginTemplateMixin, ApertureSubsetSelectMixin,
             # arrays and no unit handling applies downstream
             img_unit = None
 
-        phot_aperstats = ApertureStats(comp_data, aperture, wcs=data.coords, local_bkg=bg)
+        # ApertureStats requires a 2D celestial WCS. The 3D WCS of a cube does
+        # not describe the 2D slice and is not needed for a pixel aperture.
+        # TODO: When WCS linking is enabled for cubes, the aperture may be a
+        # sky aperture. Pass the 2D celestial WCS of the slice here, e.g.,
+        # HighLevelWCSWrapper(SlicedLowLevelWCS(data.coords, slices)), which
+        # works for both FITS WCS and GWCS. The slices are in array order.
+        # Check that the pixel axes match the orientation of comp_data.
+        phot_wcs = None if self.is_cube else data.coords
+        phot_aperstats = ApertureStats(comp_data, aperture, wcs=phot_wcs, local_bkg=bg)
 
         # Some cols excluded, add back as needed
         columns = ('id', 'sum', 'sum_aper_area', 'min', 'max', 'mean',
