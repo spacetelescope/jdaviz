@@ -397,6 +397,90 @@ def data_has_valid_wcs(data, ndim=None):
     return status
 
 
+def get_spatial_wcs(coords):
+    """Return the 2D spatial (celestial) WCS of ``coords``.
+
+    Parameters
+    ----------
+    coords : WCS-like or `None`
+        WCS compatible with APE 14.
+
+    Returns
+    -------
+    wcs : WCS-like or `None`
+        The 2D spatial WCS, depending on the input:
+
+        * 2D WCS (any type): returned as-is, with no conversion.
+        * 3D FITS `~astropy.wcs.WCS` with celestial axes (e.g., a spectral cube):
+          the celestial sub-WCS, ``coords.celestial``.
+        * 3D GWCS with spatial (``pos.*``) world axes: a FITS SIP approximation
+          of the celestial part, from ``to_fits_sip``. The fit is cached on the
+          GWCS object, so it only runs once per WCS.
+
+        `None` if ``coords`` is `None`, has no ``pixel_to_world``, has no
+        spatial axes, or the GWCS approximation cannot be computed.
+    """
+    # no usable WCS
+    if coords is None or not hasattr(coords, 'pixel_to_world'):
+        return None
+
+    # already 2D: treat as spatial and return unchanged (a 2D GWCS stays a GWCS)
+    if getattr(coords, 'pixel_n_dim', None) == 2:
+        return coords
+
+    # 3D FITS WCS (e.g., spectral cube): drop the spectral axis
+    if isinstance(coords, WCS) and coords.naxis == 3 and coords.has_celestial:
+        return coords.celestial
+
+    # 3D GWCS with spatial axes: GWCS can't be sliced like a FITS WCS,
+    # so fit a FITS SIP approximation of its celestial part
+    if (isinstance(coords, gwcs) and type(coords) is not SpectralGWCS and
+            getattr(coords, 'pixel_n_dim', None) == 3 and
+            any((t or '').startswith('pos.') for t in coords.world_axis_physical_types)):
+        # the fit is comparatively expensive and this is called on e.g. mouseover,
+        # so reuse a previous result cached on the (immutable) GWCS object
+        spatial_wcs = getattr(coords, '_jdaviz_celestial_wcs', None)
+        if spatial_wcs is not None:
+            return spatial_wcs
+        try:
+            bounding_box = None
+            if coords.bounding_box is None:
+                # to_fits_sip requires a bounding box; derive one from the pixel shape
+                # (set on the WCS-only orientation layers of cubes) if available
+                if coords.pixel_shape is None:
+                    return None
+                bounding_box = tuple((-0.5, n - 0.5) for n in coords.pixel_shape)
+            spatial_wcs = WCS(coords.to_fits_sip(bounding_box=bounding_box))
+        except Exception:  # pragma: no cover
+            # fit failed: treat as having no supported spatial WCS
+            return None
+        # cache for next time; some GWCS objects may not allow new attributes
+        try:
+            coords._jdaviz_celestial_wcs = spatial_wcs
+        except AttributeError:  # pragma: no cover
+            pass
+        return spatial_wcs
+
+    # 1D/spectral-only WCS, 3D WCS without celestial axes, or unsupported type
+    return None
+
+
+def get_spatial_shape(data):
+    """Return the ``(ny, nx)`` spatial shape of a 2D image or a 3D cube.
+
+    For cubes, the spectral axis (``data.meta['spectral_axis_index']``, defaulting to 0)
+    is dropped.
+    """
+    if data.ndim == 2:
+        return tuple(data.shape)
+    if data.ndim == 3:
+        spectral_axis_index = data.meta.get('spectral_axis_index', 0)
+        if spectral_axis_index == 0:
+            return (data.shape[1], data.shape[2])
+        return (data.shape[1], data.shape[0])
+    raise ValueError(f"spatial shape is only defined for 2D or 3D data, got ndim={data.ndim}")
+
+
 def layer_is_table_data(layer):
     return isinstance(layer, BaseData) and layer.ndim == 1
 
@@ -1021,12 +1105,24 @@ def layer_is_image_data(layer):
 
 
 def layer_is_wcs_only(layer):
-    return layer_is_2d(layer) and layer.meta.get(_wcs_only_label, False)
+    return layer_is_2d_or_3d(layer) and layer.meta.get(_wcs_only_label, False)
 
 
 def get_wcs_only_layer_labels(app):
     return [data.label for data in app.data_collection
             if layer_is_wcs_only(data)]
+
+
+def viewer_supports_orientation(viewer):
+    # NOTE: class names are compared (rather than isinstance) to avoid circular imports
+    return any(cls.__name__ in ('ImvizImageView', 'CubevizImageView')
+               for cls in viewer.__class__.__mro__)
+
+
+def viewer_orientation_ndim(viewer):
+    if any(cls.__name__ == 'CubevizImageView' for cls in viewer.__class__.__mro__):
+        return 3
+    return 2
 
 
 def hst_obstype(hdulist):
@@ -1417,17 +1513,6 @@ def _hex_for_cmap(cmap):
 
 
 cmap_samples = {cmap[1].name: _hex_for_cmap(cmap[1]) for cmap in glue_colormaps.members}
-
-
-def _get_celestial_wcs(wcs):
-    """ If `wcs` has a celestial component return that, otherwise return None """
-    if isinstance(wcs, gwcs) and not type(wcs) is SpectralGWCS:
-        data_wcs = WCS(wcs.to_fits_sip())
-    elif isinstance(wcs, WCS):
-        data_wcs = getattr(wcs, 'celestial', None)
-    else:
-        return None
-    return data_wcs
 
 
 def closest_point_on_segment(px, py, x1, y1, x2, y2):
