@@ -308,9 +308,9 @@ def make_4gaussians_image():
         The image, with shape (100, 200).
     """
     try:
-        from photutils.simulation import make_model_image
+        from photutils.simulation import make_image
     except ImportError:  # photutils < 3.2
-        from photutils.datasets import make_model_image
+        from photutils.datasets import make_model_image as make_image
 
     params = Table({'amplitude': [50, 70, 150, 210],
                     'x_mean': [160, 25, 150, 90],
@@ -318,8 +318,8 @@ def make_4gaussians_image():
                     'x_stddev': [15.2, 5.1, 3.0, 8.1],
                     'y_stddev': [2.6, 2.5, 3.0, 4.7],
                     'theta': np.radians([145.0, 20.0, 0.0, 60.0])})
-    data = make_model_image((100, 200), models.Gaussian2D(), params,
-                            x_name='x_mean', y_name='y_mean')
+    data = make_image((100, 200), models.Gaussian2D(), params,
+                      x_name='x_mean', y_name='y_mean')
     data += 5.0
     data += np.random.default_rng(0).normal(0.0, 5.0, data.shape)
     return data
