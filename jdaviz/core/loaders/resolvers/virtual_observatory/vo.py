@@ -75,7 +75,8 @@ class VOResolver(BaseConeSearchResolver):
                 "resource_filter_coverage", "waveband", "resource",
                 "max_results",
                 "query_archive",
-                "dataset", "ra_key", "dec_key"
+                "dataset", "ra_key", "dec_key",
+                "radius_sync_with_viewer_fov"
             ],
         )
 
