@@ -1,11 +1,13 @@
 import astropy.units as u
 
-__all__ = ["PIX2", "SPEC_PHOTON_FLUX_DENSITY_UNITS",
+__all__ = ["PIX2", "MJy2_sr2", "SPEC_PHOTON_FLUX_DENSITY_UNITS",
            "_eqv_pixar_sr", "_eqv_flux_to_sb_pixel",
            "_eqv_sb_per_pixel_to_per_angle"]
 
 # define custom composite units here
 PIX2 = u.pix * u.pix
+MJy2_sr2 = u.def_unit('(MJy/sr)^2', represents=(u.MJy / u.sr)**2)
+u.add_enabled_units([MJy2_sr2])
 
 
 # Add spaxel to enabled units
