@@ -437,8 +437,8 @@ def get_spatial_wcs(coords):
     if (isinstance(coords, gwcs) and type(coords) is not SpectralGWCS and
             getattr(coords, 'pixel_n_dim', None) == 3 and
             any((t or '').startswith('pos.') for t in coords.world_axis_physical_types)):
-        # the fit is comparatively expensive and this is called on e.g. mouseover,
-        # so reuse a previous result cached on the (immutable) GWCS object
+        # the fit is comparatively expensive and this is called frequently on mouseover
+        # so cache result
         spatial_wcs = getattr(coords, '_jdaviz_celestial_wcs', None)
         if spatial_wcs is not None:
             return spatial_wcs
@@ -454,11 +454,9 @@ def get_spatial_wcs(coords):
         except Exception:  # pragma: no cover
             # fit failed: treat as having no supported spatial WCS
             return None
-        # cache for next time; some GWCS objects may not allow new attributes
-        try:
-            coords._jdaviz_celestial_wcs = spatial_wcs
-        except AttributeError:  # pragma: no cover
-            pass
+        # cache for next time
+        coords._jdaviz_celestial_wcs = spatial_wcs
+
         return spatial_wcs
 
     # 1D/spectral-only WCS, 3D WCS without celestial axes, or unsupported type
