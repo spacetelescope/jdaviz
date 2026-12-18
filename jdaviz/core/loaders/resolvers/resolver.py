@@ -44,7 +44,8 @@ from jdaviz.core.user_api import LoaderUserApi
 from jdaviz.core.tools import ICON_DIR
 from jdaviz.utils import (download_uri_to_path, find_closest_polygon_mark,
                           find_polygon_mark_with_skewer, _get_celestial_wcs,
-                          layer_is_image_data, COORD_WORDS_TO_EXCLUDE, COORD_PATTERNS)
+                          layer_is_image_data, COORD_WORDS_TO_EXCLUDE, COORD_PATTERNS,
+                          unit_safe_table_read)
 from glue.core.message import (DataCollectionAddMessage, DataCollectionDeleteMessage,
                                SubsetCreateMessage, SubsetDeleteMessage)
 
@@ -531,32 +532,17 @@ class BaseResolver(PluginTemplateMixin, CustomToolbarToggleMixin, FootprintDispl
                     warnings.filterwarnings("ignore",
                                             message="hdu= was not specified but multiple tables "
                                             "are present, reading in first available table")  # noqa: E501
-                    # Astropy's FITS unit parser does not support the syntax '(MJy/sr)^2'.
-                    # We suppress this specific warning because the unrecognized units
-                    # are reparsed below using Astropy's generic unit parser, after
-                    # enabling the corresponding custom unit.
-                    warnings.filterwarnings(
-                        "ignore",
-                        message=r"'\(MJy/sr\)\^2' did not parse as fits unit",
-                        category=u.UnitsWarning)
                     read_kwargs = {'hdu': hdu} if hdu is not None else {}
                     try:
-                        parsed_input = astropyTable.read(parsed_input, **read_kwargs)
+                        parsed_input = unit_safe_table_read(parsed_input, table_class=astropyTable,
+                                                            **read_kwargs)
                     except Exception:  # nosec
                         # Fall back with comment='#' for formats like MAST search
                         # exports that have '#'-prefixed comment lines at the top
-                        parsed_input = astropyTable.read(parsed_input, comment='#',
-                                                         **read_kwargs)
+                        parsed_input = unit_safe_table_read(parsed_input, table_class=astropyTable,
+                                                            comment='#', **read_kwargs)
             except Exception:  # nosec
                 return None
-        if isinstance(parsed_input, astropyTable):
-            for col in parsed_input.itercols():
-                col_unit = getattr(col, 'unit', None)
-                if isinstance(col_unit, u.UnrecognizedUnit):
-                    try:
-                        col.unit = u.Unit(str(col_unit), parse_strict='raise')
-                    except ValueError:
-                        pass
 
             return parsed_input
 

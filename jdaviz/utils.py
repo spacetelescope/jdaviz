@@ -22,6 +22,8 @@ from astropy.utils import minversion
 from astropy.utils.data import download_file
 from astropy.wcs import WCS
 from astropy.wcs.wcsapi import BaseHighLevelWCS
+from astropy.table import Table
+import astropy.units as u
 from astroquery.mast import Observations, conf
 from gwcs import WCS as gwcs
 from gwcs.coordinate_frames import CompositeFrame, SpectralFrame
@@ -716,6 +718,36 @@ class MultiMaskSubsetState(SubsetState):
     def __setgluestate__(cls, rec, context):
         masks = {key: context.object(value) for key, value in rec['masks'].items()}
         return cls(masks=masks)
+
+def unit_safe_table_read(*args, table_class=Table, **kwargs):
+    """
+    Read Astropy Table while handling unrecognized FITS unit strings.
+    """
+    # Astropy's FITS unit parser does not support the syntax '(MJy/sr)^2'.
+    # We suppress this specific warning because the unrecognized units
+    # are reparsed below using Astropy's generic unit parser, after
+    # enabling '(MJy/sr)^2' as a custom unit.
+    # Note: '(MJy/sr)^2' is the syntax for variance in JWST data products
+    # as of Dec 2026. Astropy's unit parser is hard coded as 'fits' format.
+    # Fits does accept 'MJy2 sr-2' instead.
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore",
+            message=r"'\(MJy/sr\)\^2' did not parse as fits unit",
+            category=u.UnitsWarning
+        )
+        table = table_class.read(*args, **kwargs)
+
+    for col in table.itercols():
+        col_unit = getattr(col, 'unit', None)
+        if isinstance(col_unit, u.UnrecognizedUnit):
+            try:
+                col.unit = u.Unit(str(col_unit), parse_strict='raise')
+            except ValueError:
+                pass
+
+    return table
 
 
 def get_cloud_fits(possible_uri, ext=None, fsspec_filesystem=None):

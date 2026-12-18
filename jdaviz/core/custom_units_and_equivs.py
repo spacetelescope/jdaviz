@@ -7,13 +7,17 @@ __all__ = ["PIX2", "MJy2_sr2", "SPEC_PHOTON_FLUX_DENSITY_UNITS",
 # define custom composite units here
 PIX2 = u.pix * u.pix
 MJy2_sr2 = u.def_unit('(MJy/sr)^2', represents=(u.MJy / u.sr)**2)
-u.add_enabled_units([MJy2_sr2])
-
 
 # Add spaxel to enabled units
 def enable_spaxel_unit():
     spaxel = u.Unit('spaxel', represents=u.pixel, parse_strict='silent')
     u.add_enabled_units([spaxel])
+    return
+
+# Add (MJy/sr)^2 to enabled units
+def enable_variance_unit():
+    variance_unit = u.Unit('(MJy/sr)^2', represents=(u.MJy / u.sr)**2, parse_strict='silent')
+    u.add_enabled_units([variance_unit])
     return
 
 
