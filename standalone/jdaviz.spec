@@ -6,7 +6,7 @@ import os
 from PyInstaller.building.build_main import Analysis
 from PyInstaller.building.api import COLLECT, EXE, PYZ
 from PyInstaller.building.osx import BUNDLE
-from PyInstaller.utils.hooks import copy_metadata
+from PyInstaller.utils.hooks import copy_metadata, collect_dynamic_libs, collect_data_files
 
 import jdaviz
 from jdaviz.configs import Specviz, Specviz2d, Cubeviz, Mosviz, Imviz
@@ -18,6 +18,7 @@ datas = [
     (Path(sys.prefix) / "share" / "jupyter", "./share/jupyter"),
     (Path(sys.prefix) / "etc" / "jupyter", "./etc/jupyter")] + \
     copy_metadata('echo') 
+datas += collect_data_files("PyQt6", includes=["**/plugins/xcbglintegrations/*"])
 
 block_cipher = None
 

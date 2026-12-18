@@ -45,6 +45,9 @@ Supported File Formats
 - JWST pipeline products (s2d files)
 - HST grism data
 
+2D spectra can also be loaded from Python objects that represent 2D arrays,
+such as NumPy arrays or other array-like structures. See :ref:`loaders-source-python-object` for more information.
+
 UI Access
 =========
 
@@ -56,5 +59,6 @@ UI Access
 See Also
 ========
 
+- :ref:`loaders-source-python-object` - For information on loading 2D spectra from Python objects
 - :ref:`viewers-spectrum_2d` - For information on displaying 2D spectra
 - :ref:`plugins-spectral_extraction_2d` - For extracting 1D spectra from 2D data

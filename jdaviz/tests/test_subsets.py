@@ -990,11 +990,14 @@ def test_delete_subsets_toolbar_selection(helper_name, spectral_cube_wcs, reques
 
     assert spectrum_viewer.toolbar.active_tool_id == "jdaviz:selectslice"
 
+    flux_viewer.toolbar.select_tool("bqplot:rectangle")
     subset_plugin.import_region(RectangularROI(1, 3.5, -0.2, 3.3))
+    assert flux_viewer.toolbar.active_tool_id == "bqplot:rectangle"
 
     dc.remove_subset_group(dc.subset_groups[0])
 
     assert flux_viewer.toolbar.active_tool is None
+    assert flux_viewer.toolbar.active_tool_id is None
 
 
 @pytest.mark.parametrize('helper_name', ['cubeviz_helper', 'deconfigged_helper'])

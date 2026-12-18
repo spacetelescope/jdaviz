@@ -853,7 +853,7 @@ class JdavizViewerMixin(WithCache):
                         len(self.toolbar.default_tool_priority)):
                     self.toolbar.active_tool_id = self.toolbar.default_tool_priority[0]
                 else:
-                    self.toolbar.active_tool = None
+                    self.toolbar.active_tool_id = None
 
     @property
     def active_image_layer(self):

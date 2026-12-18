@@ -49,8 +49,3 @@ API Access
 .. plugin-api-refs::
    :module: jdaviz.configs.imviz.plugins.line_profile_xy.line_profile_xy
    :class: LineProfileXY
-
-See Also
-========
-
-* :ref:`line-profile-xy` - Imviz-specific line profiles documentation

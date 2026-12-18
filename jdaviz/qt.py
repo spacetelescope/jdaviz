@@ -405,7 +405,7 @@ def run_qt(url, app_name="Jdaviz"):
     ############
     ############
 
-    layout.addWidget(menu_bar)
+    layout.setMenuBar(menu_bar)
     layout.addWidget(web)
 
     # get screen size and scale app to 70% of the window size

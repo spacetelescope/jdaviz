@@ -94,6 +94,21 @@ Available formats
 
 .. _loaders-api-hints:
 
+
+Batch Loading Multiple Images
+------------------------------ 
+To save on performance while loading multiple images into Imviz, you can optionally use the batch_load() 
+context manager to parse all of the data first (within a loop, for example, or multiple calls to load), and 
+defer the linking and loading of the new data entries into the viewer until after the parsing is complete:
+
+.. code-block:: python
+
+    with jd.batch_load():
+        for filepath in filepaths:
+            jd.load(filepath, format='Image')
+    jd.show()
+
+
 Using API Hints
 ---------------
 
