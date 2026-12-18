@@ -7,7 +7,7 @@ from jdaviz.core.custom_traitlets import FloatHandleEmpty
 from jdaviz.core.events import AddDataMessage, RemoveDataMessage, DataRenamedMessage
 from jdaviz.core.registries import tray_registry
 from jdaviz.core.spectral_line_layers import (rename_spectral_line_component,
-                                             sync_spectral_line_components)
+                                              sync_spectral_line_components)
 from jdaviz.core.template_mixin import (PluginTemplateMixin, ViewerSelectMixin, LoadersMixin,
                                         EditableSelectPluginComponent)
 from jdaviz.core.user_api import PluginUserApi
