@@ -1,10 +1,13 @@
 import re
+from itertools import combinations
+from types import SimpleNamespace
 
 import astropy.units as u
-from itertools import combinations
 from numpy.testing import assert_allclose
 import pytest
 from specutils import Spectrum
+
+from jdaviz.app import UnitConverterWithSpectral
 
 from jdaviz.core.custom_units_and_equivs import (PIX2,
                                                  SPEC_PHOTON_FLUX_DENSITY_UNITS,
@@ -250,3 +253,32 @@ def test_viewer_flux_conversion():
     targ *= (u.erg / (u.AA * u.cm * u.cm * u.s))  # FLAM
     assert_allclose(flux_unit_conversion(values, u.Jy, targ.unit, viewer_equivs),
                     targ)
+
+
+@pytest.mark.parametrize("label", ["x", "u", ""])
+def test_unit_converter_non_flux_substring_labels_use_spectral_branch(label):
+    converter = UnitConverterWithSpectral()
+    data = SimpleNamespace(meta={})
+    cid = SimpleNamespace(label=label)
+
+    eq_units = converter.equivalent_units(data, cid, "um")
+    assert "nm" in eq_units
+    assert "Jy" not in eq_units
+    assert "ct" not in eq_units
+
+    converted = converter.to_unit(data, cid, [1.0], "um", "nm")
+    assert_allclose(converted, [1000.0])
+
+
+def test_unit_converter_exact_flux_label_uses_flux_branch():
+    converter = UnitConverterWithSpectral()
+    spec = Spectrum(flux=[1, 2, 3] * u.Jy, spectral_axis=[1, 2, 3] * u.um)
+    data = SimpleNamespace(meta={}, get_object=lambda cls=None: spec)
+    cid = SimpleNamespace(label="flux")
+
+    eq_units = converter.equivalent_units(data, cid, "Jy")
+    assert "Jy" in eq_units
+    assert "ct" in eq_units
+
+    converted = converter.to_unit(data, cid, [1.0, 2.0, 3.0], "Jy", "mJy")
+    assert_allclose(converted, [1000.0, 2000.0, 3000.0])
