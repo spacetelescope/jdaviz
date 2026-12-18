@@ -461,6 +461,7 @@ def get_spatial_wcs(coords):
     # 1D/spectral-only WCS, 3D WCS without celestial axes, or unsupported type
     return None
 
+
 def get_spatial_shape(data):
     """Return the ``(ny, nx)`` spatial shape of a 2D image or a 3D cube.
 
