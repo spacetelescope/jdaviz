@@ -27,7 +27,7 @@ def _to_wave_bound(value):
 class SpectralLineDatabaseResolver(BaseResolver):
     """Interactive resolver that queries the built-in emission-line database.
 
-    Users search by spectral range, element, and/or line-name substring,
+    Users search by spectral range, element, science case, and/or line-name substring,
     then stage individual results to build up an output
     ``QTable(linename, rest)`` that is consumed by ``SpectralLinesImporter``.
 
@@ -57,6 +57,8 @@ class SpectralLineDatabaseResolver(BaseResolver):
     wavelength_unit_selected = Unicode("Angstrom").tag(sync=True)
     element_items = List([]).tag(sync=True)
     element_selected = Unicode("(any)").tag(sync=True)
+    science_case_items = List([]).tag(sync=True)
+    science_case_selected = Unicode("(any)").tag(sync=True)
     name_contains = Unicode("", allow_none=True).tag(sync=True)
 
     # search results
@@ -79,8 +81,14 @@ class SpectralLineDatabaseResolver(BaseResolver):
         self.element = SelectPluginComponent(self,
                                              items='element_items',
                                              selected='element_selected')
+        self.science_case = SelectPluginComponent(self,
+                                                  items='science_case_items',
+                                                  selected='science_case_selected')
 
         self._load_db()
+        # set defaults (to first choice - "(any)")
+        self.element.select_default()
+        self.science_case.select_default()
 
     @property
     def user_api(self):
@@ -88,7 +96,7 @@ class SpectralLineDatabaseResolver(BaseResolver):
             self,
             expose=[
                 'wavelength_min', 'wavelength_max', 'wavelength_unit',
-                'element', 'name_contains',
+                'element', 'science_case', 'name_contains',
                 'search', 'stage_line', 'unstage_line', 'clear_staged',
                 'search_results', 'staged_lines',
             ],
@@ -146,6 +154,11 @@ class SpectralLineDatabaseResolver(BaseResolver):
                 if not self.element_selected or self.element_selected == "(any)"
                 else self.element_selected
             )
+            science_case = (
+                None
+                if not self.science_case_selected or self.science_case_selected == "(any)"
+                else self.science_case_selected
+            )
             name_contains = (self.name_contains or "").strip() or None
 
             wave_min = _to_wave_bound(self.wavelength_min)
@@ -158,6 +171,7 @@ class SpectralLineDatabaseResolver(BaseResolver):
                 wave_max=wave_max,
                 unit=self.wavelength_unit.selected,
                 element=element,
+                science_case=science_case,
             )
             self._search_result_table = result
 
@@ -276,6 +290,13 @@ class SpectralLineDatabaseResolver(BaseResolver):
                 + (["(unparsed)"] if unparsed else [])
             )
             self.element_items = [{"label": lbl} for lbl in labels]
+            science_cases = set()
+            for value in self._db["science_case"]:
+                values = value if isinstance(value, (list, tuple)) else [value]
+                science_cases.update(v for v in values if isinstance(v, str) and v)
+            self.science_case_items = [
+                {"label": label} for label in ["(any)", *sorted(science_cases)]
+            ]
         except Exception:
             self._db = None
 

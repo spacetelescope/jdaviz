@@ -361,8 +361,7 @@ class ApplicationState(State):
     layer_icons = DictCallbackProperty({}, docstring="Indexed icons (letters) for layers across the app")  # noqa
 
     # PRs to add to changelog when removing dev_spectral_lines dev-flag:
-    # line list database loader: #4305, #4314, #4319, #4386, #4401
-    # - Add consolidated emission line list and ability to query database in API. [#4314, 4330]
+    # line list database loader: #4305, #4314, #4319, #4330, #4386, #4401, #4619
     # line list plugin: #4375
     dev_spectral_lines = CallbackProperty(
         False, docstring='Whether to enable developer mode for the Spectral Lines plugin')
