@@ -24,7 +24,7 @@ from jdaviz.utils import (standardize_metadata,
                           hst_obstype,
                           PRIHDR_KEY,
                           SPECTRAL_AXIS_COMP_LABELS,
-                          _get_celestial_wcs)
+                          get_spatial_wcs)
 
 __all__ = ['SpectrumInputExtensionsMixin', '_spectrum_assign_component_type']
 
@@ -769,8 +769,8 @@ class SpectrumInputExtensionsMixin(VuetifyTemplate, HubListener):
         # since the WCS will be replaced by a SpectralGWCS object instead of the original
         # astropy.wcs.WCS object.
         # This is needed for the subset tools to work properly.
-        if new_sc.flux.ndim == 3 and _get_celestial_wcs(sc.wcs) is not None:
-            new_sc.meta['_orig_spatial_wcs'] = _get_celestial_wcs(sc.wcs)
+        if new_sc.flux.ndim == 3 and get_spatial_wcs(sc.wcs) is not None:
+            new_sc.meta['_orig_spatial_wcs'] = get_spatial_wcs(sc.wcs)
 
         return new_sc
 
