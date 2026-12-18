@@ -8,7 +8,7 @@ from glue.viewers.profile.state import ProfileViewerState
 from glue_jupyter.bqplot.image.state import BqplotImageViewerState
 from glue.viewers.matplotlib.state import DeferredDrawCallbackProperty as DDCProperty
 
-from jdaviz.utils import get_reference_image_data
+from jdaviz.utils import get_reference_image_data, get_spatial_wcs, get_spatial_shape
 from jdaviz.core.events import SnackbarMessage
 from jdaviz.core.unit_conversion_utils import (all_flux_unit_conversion_equivs,
                                                flux_unit_conversion,
@@ -170,7 +170,7 @@ class FreezableBqplotImageViewerState(BqplotImageViewerState, FreezableState):
         # x/y_min/max are in pixels of the WCS-only layer
         if self.linked_by_wcs:
             image, i_ref = get_reference_image_data(self._viewer.jdaviz_app, self._viewer.reference)
-            ref_wcs = image.coords
+            ref_wcs = get_spatial_wcs(image.coords)
 
             # zoom_center_y represents the declination of the image center, bounded on (-90, 90) deg
             # We want to ensure that we always calculate the zoom radius towards the equator to
@@ -216,7 +216,7 @@ class FreezableBqplotImageViewerState(BqplotImageViewerState, FreezableState):
         # x/y_min/max are in pixels of the WCS-only layer
         if self.linked_by_wcs:
             image, i_ref = get_reference_image_data(self._viewer.jdaviz_app, self._viewer.reference)
-            ref_wcs = image.coords
+            ref_wcs = get_spatial_wcs(image.coords)
             lims = ref_wcs.pixel_to_world_values((self.x_min, self.x_max), (self.y_min, self.y_max))
             x_min, x_max = lims[0]
             y_min, y_max = lims[1]
@@ -232,7 +232,8 @@ class FreezableBqplotImageViewerState(BqplotImageViewerState, FreezableState):
 
     def _get_reset_limits(self, return_as_world=False):
         wcs_success = False
-        if self.linked_by_wcs and self.reference_data.coords is not None:
+        ref_wcs = get_spatial_wcs(getattr(self.reference_data, 'coords', None))
+        if self.linked_by_wcs and ref_wcs is not None:
             x_min, x_max = np.inf, -np.inf
             y_min, y_max = np.inf, -np.inf
 
@@ -241,24 +242,22 @@ class FreezableBqplotImageViewerState(BqplotImageViewerState, FreezableState):
                     continue
 
                 data = next((x for x in self.data_collection if x.label == layer.layer.data.label))
-                if data.coords is None:
+                data_wcs = get_spatial_wcs(data.coords)
+                if data_wcs is None:
                     # if no layers have coords, then wcs_success will remain
                     # false and limits will fallback based on pixel limit
                     continue
 
-                pixel_ids = layer.layer.pixel_component_ids
-                world_bottom_left = data.coords.pixel_to_world(0, 0)
+                world_bottom_left = data_wcs.pixel_to_world(0, 0)
 
-                if getattr(data.coords, 'bounding_box', None) is not None:
-                    bounds = data.coords.pixel_bounds
-                    world_top_right = data.coords.pixel_to_world(
+                if getattr(data_wcs, 'bounding_box', None) is not None:
+                    bounds = data_wcs.pixel_bounds
+                    world_top_right = data_wcs.pixel_to_world(
                         bounds[0][1] - 1, bounds[1][1] - 1
                     )
                 else:
-                    world_top_right = data.coords.pixel_to_world(
-                        layer.layer.data.shape[pixel_ids[1].axis] - 1,
-                        layer.layer.data.shape[pixel_ids[0].axis] - 1
-                    )
+                    ny, nx = get_spatial_shape(data)
+                    world_top_right = data_wcs.pixel_to_world(nx - 1, ny - 1)
 
                 if return_as_world:
                     x_min = min(x_min, world_bottom_left.ra.value)
@@ -266,8 +265,8 @@ class FreezableBqplotImageViewerState(BqplotImageViewerState, FreezableState):
                     y_min = min(y_min, world_bottom_left.dec.value)
                     y_max = max(y_max, world_top_right.dec.value)
                 else:
-                    x_bl, y_bl = self.reference_data.coords.world_to_pixel(world_bottom_left)
-                    x_tr, y_tr = self.reference_data.coords.world_to_pixel(world_top_right)
+                    x_bl, y_bl = ref_wcs.world_to_pixel(world_bottom_left)
+                    x_tr, y_tr = ref_wcs.world_to_pixel(world_top_right)
 
                     x_pix_min = min(x_bl, x_tr)
                     x_pix_max = max(x_bl, x_tr)

@@ -55,7 +55,8 @@ from jdaviz.core.registries import (tool_registry, tray_registry,
 from jdaviz.core.tools import ICON_DIR
 from jdaviz.utils import (SnackbarQueue, alpha_index, alpha_index_to_int, data_has_valid_wcs,
                           layer_is_table_data, layer_is_2d_spectrum, MultiMaskSubsetState,
-                          _wcs_only_label, get_spatial_wcs)
+                          _wcs_only_label, get_spatial_wcs,
+                          viewer_supports_orientation, viewer_orientation_ndim)
 from jdaviz.core.custom_units_and_equivs import SPEC_PHOTON_FLUX_DENSITY_UNITS, enable_spaxel_unit
 from jdaviz.core.viewer_layout import (ViewerLayoutError, add_viewer, remove_viewer,
                                        rename_viewer, validate_and_normalize)
@@ -732,8 +733,13 @@ class PrivateApplication(VuetifyTemplate, HubListener):
 
         if layer_name not in self.state.layer_icons:
             if is_wcs_only:
+                from jdaviz.configs.imviz.plugins.orientation.orientation import (
+                    cube_wcs_layer_suffix)
+                # orientation layers of cube viewers share the icons of their image
+                # counterparts (their labels only differ by a suffix)
+                icon_name = layer_name.removesuffix(cube_wcs_layer_suffix)
                 self.state.layer_icons = {**self.state.layer_icons,
-                                          layer_name: orientation_icons.get(layer_name,
+                                          layer_name: orientation_icons.get(icon_name,
                                                                             wcs_only_refdata_icon)}
             elif not is_not_child:
                 parent_label = self._get_assoc_data_parent(layer_name)
@@ -798,13 +804,16 @@ class PrivateApplication(VuetifyTemplate, HubListener):
         if old_refdata is None:
             return
 
+        new_refdata = self.data_collection[new_refdata_label]
+        if new_refdata.ndim != viewer_orientation_ndim(viewer):
+            # 2D orientation layers only apply to image viewers and 3D ones to cube viewers
+            return
+
         # locate the central coordinate of old refdata in this viewer:
         sky_cen = viewer._get_center_skycoord()
 
         # estimate FOV in the viewer with old reference data:
         fov_sky_init = viewer._get_fov()
-
-        new_refdata = self.data_collection[new_refdata_label]
 
         # make sure new refdata can be selected:
         refdata_choices = [choice.label for choice in viewer.state.ref_data_helper.choices]
@@ -832,6 +841,12 @@ class PrivateApplication(VuetifyTemplate, HubListener):
         with delay_callback(viewer.state, 'x_min', 'x_max',
                             'y_min', 'y_max',
                             'zoom_center_x', 'zoom_center_y', 'zoom_radius'):
+            if not hasattr(viewer, 'center_on'):
+                # viewers without the astrowidgets API (e.g. cube viewers) cannot
+                # preserve the zoom/center, so just reset the limits to show all data
+                viewer.state.reset_limits()
+                return
+
             if (
                 all('_WCS_ONLY' in refdata.meta for refdata in [old_refdata, new_refdata]) and
                 viewer.shape is not None
@@ -854,13 +869,18 @@ class PrivateApplication(VuetifyTemplate, HubListener):
 
         new_data = self.data_collection[new_data_label]
 
-        if (new_data.meta.get('_importer') in ('ImageImporter', 'SourceCatalogImporter') and
-                'Orientation' in self._jdaviz_helper.plugins):
-            # Orientation plugin alreadly listens for messages for added Data and handles linking
-            # orientation_plugin._link_image_data()
-            # NOTE: eventually we may only want to skip for pixel/sky coordinates and allow
-            # flux, etc, to link to other data for custom histograms/scatter plots
+        if new_data.meta.get(_wcs_only_label, False):
+            # WCS-only orientation layers are linked exclusively by the Orientation plugin
             return
+
+        # spatial links among images, source catalogs and their orientation layers are
+        # managed by the Orientation plugin (orientation_plugin._link_image_data()), so
+        # such data is only linked here to other kinds of data (e.g. a 2D image to a cube)
+        # NOTE: eventually we may only want to skip for pixel/sky coordinates and allow
+        # flux, etc, to link to other data for custom histograms/scatter plots
+        orientation_importers = ('ImageImporter', 'SourceCatalogImporter')
+        managed_by_orientation = (new_data.meta.get('_importer') in orientation_importers and
+                                  'Orientation' in self._jdaviz_helper.plugins)
 
         new_links = []
         for new_comp in new_data.components:
@@ -878,6 +898,11 @@ class PrivateApplication(VuetifyTemplate, HubListener):
             found_match = False
             for existing_data in self.data_collection:
                 if existing_data.label == new_data_label:
+                    continue
+
+                if managed_by_orientation and (
+                        existing_data.meta.get('_importer') in orientation_importers or
+                        existing_data.meta.get(_wcs_only_label, False)):
                     continue
 
                 # Skip linking WCS angle components between 2D spectra
@@ -1411,10 +1436,11 @@ class PrivateApplication(VuetifyTemplate, HubListener):
             parent_coords = subset_state.attributes[0].parent.coords
             if (self.config == 'cubeviz'
                     or getattr(parent_coords, 'world_n_dim', None) == 3):
-                # for subsets defined on a cube, the parent's full WCS cannot be
-                # used for the sky translation, but the value for wcs returned
-                # above is the (2D) celestial WCS, which is what is needed here
-                roi_as_sky_region = roi_subset_state_to_region(subset_state).to_sky(wcs)
+                try:
+                    parent_wcs = get_spatial_wcs(parent_coords) or wcs
+                except Exception:  # pragma: no cover
+                    parent_wcs = wcs
+                roi_as_sky_region = roi_subset_state_to_region(subset_state).to_sky(parent_wcs)
             else:
                 roi_as_sky_region = roi_subset_state_to_region(subset_state, to_sky=True)
 
@@ -3102,10 +3128,16 @@ class PrivateApplication(VuetifyTemplate, HubListener):
         data = self.data_collection[data_label]
         orientation_plugin = self._jdaviz_helper.plugins.get("Orientation")
         if orientation_plugin is not None and orientation_plugin.align_by == "WCS":
-            from jdaviz.configs.imviz.plugins.orientation.orientation import base_wcs_layer_label
+            from jdaviz.configs.imviz.plugins.orientation.orientation import (
+                default_orientation_label)
             orient = orientation_plugin.orientation.selected
-            if orient == data_label:
-                orient = base_wcs_layer_label
+            if orient == data_label or (orient in self.data_collection.labels and
+                                        self.data_collection[orient].ndim != data.ndim):
+                # image (2D) and cube (3D) subsets are re-parented to the default
+                # orientation layer of their own kind
+                orient = default_orientation_label(data.ndim)
+            if orient not in self.data_collection.labels:
+                orient = None
             self._reparent_subsets(data, new_parent=orient)
         else:
             self._reparent_subsets(data)
@@ -3115,7 +3147,10 @@ class PrivateApplication(VuetifyTemplate, HubListener):
             if orientation_plugin is not None and self._align_by == 'wcs':
                 if hasattr(viewer.state, 'reference_data') and viewer.state.reference_data is not None: # noqa
                     if viewer.state.reference_data.label == data_label:
-                        self._change_reference_data(base_wcs_layer_label, viewer_id)
+                        viewer_base_label = default_orientation_label(
+                            viewer_orientation_ndim(viewer))
+                        if viewer_base_label in self.data_collection.labels:
+                            self._change_reference_data(viewer_base_label, viewer_id)
             self.remove_data_from_viewer(viewer_id, data_label)
 
             if len(viewer.layers) != 0 and getattr(viewer.state, 'reference_data', '') is None:
@@ -3478,16 +3513,18 @@ class PrivateApplication(VuetifyTemplate, HubListener):
         linked_by_wcs = self._align_by == 'wcs'
 
         # NOTE: ``linked_by_wcs`` lives in FreezableBqplotImageViewerState, which is
-        # shared by image, cube, and 2D spectrum viewers. Only image viewers currently
+        # shared by image, cube, and 2D spectrum viewers. Only image and cube viewers
         # support WCS linking with the Orientation plugin (see link_image_data),
-        # so this flag must only ever be set True for Image viewers, not cube or 2d spectrum
-        # When orientation support is extended to cube viewers, this check should
-        # be widened to include them (and extract the spatial component of the WCS).
-        if (hasattr(viewer.state, 'linked_by_wcs')
-                and viewer.__class__.__name__ == 'ImvizImageView'):
+        # so this flag must only ever be set True for those, not 2d spectrum viewers.
+        if (hasattr(viewer.state, 'linked_by_wcs') and viewer_supports_orientation(viewer)):
             orientation_plugin = self._jdaviz_helper.plugins.get('Orientation', None)
             if orientation_plugin is not None:
-                linked_by_wcs = orientation_plugin.align_by.selected == 'WCS'
+                from jdaviz.configs.imviz.plugins.orientation.orientation import default_orientation_label  # noqa
+                # image and cube viewers are aligned independently, so a new viewer
+                # is only WCS linked once the default orientation layer of its kind exists
+                linked_by_wcs = (orientation_plugin.align_by.selected == 'WCS' and
+                                 default_orientation_label(viewer_orientation_ndim(viewer))
+                                 in self.data_collection.labels)
             elif len(self._viewer_store) and hasattr(self._jdaviz_helper, 'default_viewer'):
                 # The plugin would only not exist for instances of Imviz where the user has
                 # intentionally removed the Orientation plugin, but in that case we will

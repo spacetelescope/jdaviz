@@ -1,20 +1,24 @@
+import numpy as np
 from astropy import units as u
+from astropy.nddata import NDDataArray
 from astropy.wcs.wcsapi import BaseHighLevelWCS
-from glue.core.link_helpers import LinkSame
+from glue.core import Data
+from glue.core.component import Component
+from glue.core.link_helpers import LinkSame, MultiLink
 from glue.core.message import (
     DataCollectionAddMessage, SubsetCreateMessage, SubsetDeleteMessage
 )
 from glue.core.subset import Subset
 from glue.core.subset_group import GroupedSubset
 from glue.core.component_link import ComponentLink
-from glue.plugins.wcs_autolinking.wcs_autolinking import WCSLink, NoAffineApproximation
+from glue.plugins.wcs_autolinking.wcs_autolinking import (WCSLink, AffineLink,
+                                                          NoAffineApproximation)
 from glue.viewers.image.state import ImageSubsetLayerState
 from traitlets import List, Unicode, Bool, Dict, observe
 
 from jdaviz.configs.imviz.wcs_utils import (
     get_compass_info, _get_rotated_nddata_from_label
 )
-from jdaviz.configs.imviz.plugins.viewers import ImvizImageView
 from jdaviz.core.custom_traitlets import FloatHandleEmpty
 from jdaviz.core.events import (
     ExitBatchLoadMessage, ChangeRefDataMessage,
@@ -26,13 +30,19 @@ from jdaviz.core.template_mixin import (
     PluginTemplateMixin, SelectPluginComponent, LayerSelect, ViewerSelectMixin, AutoTextField
 )
 from jdaviz.core.user_api import PluginUserApi
-from jdaviz.utils import (get_wcs_only_layer_labels, get_reference_image_data,
-                          layer_is_2d, layer_is_2d_spectrum, _wcs_only_label)
+from jdaviz.utils import (get_wcs_only_layer_labels, is_wcs_only,
+                          layer_is_2d, layer_is_2d_spectrum, layer_is_3d, _wcs_only_label,
+                          get_spatial_wcs, get_spatial_shape,
+                          viewer_supports_orientation, viewer_orientation_ndim)
 
 __all__ = ['Orientation']
 
 orientation_plugin_label = "Orientation"
 base_wcs_layer_label = 'Default orientation'
+# image (2D) and cube (3D) viewers use separate orientation layers; the labels of the
+# layers used by cube viewers carry this suffix (see ``wcs_layer_label_for_ndim``)
+cube_wcs_layer_suffix = ' (cube)'
+base_cube_wcs_layer_label = base_wcs_layer_label + cube_wcs_layer_suffix
 align_by_msg_to_trait = {'pixels': 'Pixels', 'wcs': 'WCS'}
 
 
@@ -65,11 +75,15 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
     * :meth:`add_orientation`
     * :meth:`set_north_up_east_left`
     * :meth:`set_north_up_east_right`
+
+    Images (in 2D image viewers) and spectral cubes (in 3D cube viewers) are aligned
+    independently: each kind has its own default orientation layer and the orientation
+    layers used by cube viewers carry a ``' (cube)'`` suffix in their label.
     """
     template_file = __file__, "orientation.vue"
 
     # defined as traitlet in addition to global variable above to
-    # allow access from UI - leave fixed
+    # allow access from UI - reflects the default orientation label for the selected viewer
     base_wcs_layer_label = Unicode(base_wcs_layer_label).tag(sync=True)
 
     align_by_items = List().tag(sync=True)
@@ -113,7 +127,7 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
             self.docs_link = f'https://jdaviz.readthedocs.io/en/{self.vdocs}/plugins/orientation.html'  # noqa
 
         self.viewer._allow_multiselect = False
-        self.viewer.add_filter('is_imviz_image_viewer', 'reference_has_wcs')
+        self.viewer.add_filter('supports_orientation', 'reference_has_wcs')
 
         self.icons = {k: v for k, v in self._app.state.icons.items()}
 
@@ -162,6 +176,18 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
             self.observe_traitlets_for_relevancy(traitlets_to_observe=['viewer_items'])
 
     @property
+    def _selected_viewer_ndim(self):
+        # dimensionality of the data (and orientation layers) of the selected viewer
+        viewer = self.viewer.selected_obj if hasattr(self, 'viewer') else None
+        return viewer_orientation_ndim(viewer) if viewer is not None else 2
+
+    @observe('viewer_selected')
+    def _update_base_wcs_layer_label(self, *args):
+        if not hasattr(self, 'viewer'):
+            return
+        self.base_wcs_layer_label = default_orientation_label(self._selected_viewer_ndim)
+
+    @property
     def user_api(self):
         return PluginUserApi(
             self,
@@ -174,8 +200,11 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
         )
 
     def _link_image_data(self):
-        if len(self.irrelevant_msg):
+        if len(self.irrelevant_msg) or getattr(self, '_linking_data', False):
+            # linking is re-triggered while already in progress (e.g. by the data collection
+            # message of a newly created orientation layer): the outer call handles it
             return
+        self._linking_data = True
         self.linking_in_progress = True
         try:
             align_by = self.align_by.selected.lower()
@@ -193,11 +222,12 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
                 align_by, self.wcs_use_fallback, self.wcs_fast_approximation, sender=self.app))
             self.orientation._update_items()
         finally:
+            self._linking_data = False
             self.linking_in_progress = False
 
     def _check_if_data_with_wcs_exists(self):
         for data in self._app.data_collection:
-            if hasattr(data.coords, 'pixel_to_world'):
+            if _data_has_spatial_wcs(data):
                 self.wcs_linking_available = True
                 return
         self.wcs_linking_available = False
@@ -274,7 +304,7 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
 
         for data in self._app.data_collection:
             is_wcs_only = data.meta.get(_wcs_only_label, False)
-            has_wcs = hasattr(data.coords, 'pixel_to_world')
+            has_wcs = _data_has_spatial_wcs(data)
             if not is_wcs_only:
                 if data in data_in_viewer and wcs_linked and not has_wcs:
                     # data is in viewer but must be removed:
@@ -328,8 +358,11 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
             if first_loaded_image is None:
                 # These won't end up getting used in this case, but we need an actual number
                 return 0, 0, 0
+        spatial_wcs = get_spatial_wcs(first_loaded_image.coords)
+        if spatial_wcs is None:
+            return 0, 0, 0
         degn, dege, flip = get_compass_info(
-            first_loaded_image.coords, first_loaded_image.shape
+            spatial_wcs, get_spatial_shape(first_loaded_image)
         )[-3:]
         return degn, dege, flip
 
@@ -364,6 +397,8 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
         label : str, optional
             Data label for this new orientation layer.
             If `None`, the value will follow ``self.new_layer_label``.
+            When the selected viewer is a cube viewer, the label of the created layer
+            carries a ``' (cube)'`` suffix (image and cube viewers use separate layers).
 
         set_on_create : bool, optional
             If `True`, this new orientation layer will become active
@@ -412,6 +447,8 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
             east_left = self.east_left
         if label is None:
             label = self.new_layer_label
+        # image (2D) and cube (3D) viewers use separate orientation layers
+        label = wcs_layer_label_for_ndim(label, wrt_data.ndim)
 
         # Default rotation is the same orientation as the original reference data:
         degn = self._get_wcs_angles(first_loaded_image=wrt_data)[0]
@@ -450,7 +487,7 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
 
     def _add_data_to_viewer(self, data_label, viewer_id):
         viewer = self._app.get_viewer_by_id(viewer_id)
-        if not isinstance(viewer, ImvizImageView):
+        if not _viewer_accepts_wcs_layer(viewer, self._app.data_collection[data_label]):
             return
 
         if data_label not in viewer.data_menu.orientation.choices:
@@ -459,7 +496,7 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
 
     def _on_viewer_added(self, msg):
         viewer = self._app.get_viewer_by_id(msg.viewer_id)
-        if not isinstance(viewer, ImvizImageView):
+        if not viewer_supports_orientation(viewer):
             return
         self._send_wcs_layers_to_all_viewers(viewers_to_update=[msg.viewer_id])
 
@@ -470,7 +507,7 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
 
         wcs_only_layers = get_wcs_only_layer_labels(self.app)
 
-        viewers_to_update = self._app.get_viewers_of_cls(ImvizImageView)
+        viewers_to_update = _get_orientation_viewers(self._app)
         for viewer in viewers_to_update:
             viewer_dm = viewer.data_menu
 
@@ -478,18 +515,32 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
             viewer_data_labels = viewer_dm.data_labels_loaded
 
             for wcs_layer in wcs_only_layers:
-                if wcs_layer not in viewer_data_labels:
+                if (wcs_layer not in viewer_data_labels and
+                        _viewer_accepts_wcs_layer(viewer, self._app.data_collection[wcs_layer])):
                     self._app.add_data_to_viewer(viewer.reference_id, wcs_layer)
+            viewer_base_label = default_orientation_label(viewer_orientation_ndim(viewer))
             if (
                 self.orientation.selected not in
                     wcs_only_layers and
                     self.align_by_selected == 'WCS' and
-                    base_wcs_layer_label in viewer_dm.orientation.choices
+                    viewer_base_label in viewer_dm.orientation.choices
             ):
-                viewer_dm.orientation.selected = base_wcs_layer_label
-        self._ensure_layer_icon_exists(base_wcs_layer_label)
+                viewer_dm.orientation.selected = viewer_base_label
+        for ndim in (2, 3):
+            self._ensure_layer_icon_exists(default_orientation_label(ndim))
 
     def _on_data_add_to_viewer(self, msg):
+        viewer = getattr(msg, 'viewer', None)
+        if (self.align_by_selected == 'WCS' and viewer is not None and
+                viewer_supports_orientation(viewer) and
+                not msg.data.meta.get(_wcs_only_label, False) and
+                _data_has_spatial_wcs(msg.data) and
+                default_orientation_label(viewer_orientation_ndim(viewer))
+                not in self._app.data_collection.labels):
+            # first image (or cube) with a spatial WCS shown in a viewer of its kind while
+            # already aligned by WCS: create its default orientation layer and link it
+            self._link_image_data()
+
         if self.viewer.selected_obj is None:
             return
         all_wcs_only_layers = all(
@@ -500,7 +551,9 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
         if all_wcs_only_layers and msg.data.meta.get(_wcs_only_label, False):
             # on adding first data layer, reset the limits:
             self.viewer.selected_obj.state.reset_limits()
-        if msg.data.ndim == 3:
+        if (msg.data.ndim == 3 and not msg.data.meta.get(_wcs_only_label, False) and
+                msg.viewer is not None and viewer_orientation_ndim(msg.viewer) == 2):
+            # cubes are only supported in cube viewers, not in (2D) image viewers
             self.cube_is_loaded = True
 
     def vue_add_orientation(self, *args, **kwargs):
@@ -588,6 +641,7 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
 
     def _set_north_up_east_left(self, label="North-up, East-left", set_as_orientation=False,
                                 from_ui=False):
+        label = wcs_layer_label_for_ndim(label, self._selected_viewer_ndim)
         if label not in self.orientation.choices:
             degn = self._get_wcs_angles()[-3]
             self._add_orientation(rotation_angle=degn, east_left=True,
@@ -606,12 +660,14 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
         label : str
             Data label for the orientation layer.  If already exists, will be set as the
             current orientation layer according to ``set_as_orientation``.  Otherwise,
-            a new layer will be created with this label.
+            a new layer will be created with this label.  When the selected viewer is a
+            cube viewer, the label carries a ``' (cube)'`` suffix.
         """
         self._set_north_up_east_left(label=label, set_as_orientation=True)
 
     def _set_north_up_east_right(self, label="North-up, East-right", set_as_orientation=False,
                                  from_ui=False):
+        label = wcs_layer_label_for_ndim(label, self._selected_viewer_ndim)
         if label not in self.orientation.choices:
             degn = self._get_wcs_angles()[-3]
             self._add_orientation(rotation_angle=180 - degn, east_left=False,
@@ -630,7 +686,8 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
         label : str
             Data label for the orientation layer.  If already exists, will be set as the
             current orientation layer according to ``set_as_orientation``.  Otherwise,
-            a new layer will be created with this label.
+            a new layer will be created with this label.  When the selected viewer is a
+            cube viewer, the label carries a ``' (cube)'`` suffix.
         """
         self._set_north_up_east_right(label=label, set_as_orientation=True)
 
@@ -641,7 +698,7 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
         self._set_north_up_east_right(set_as_orientation=True, from_ui=True)
 
     def vue_select_default_orientation(self, *args, **kwargs):
-        self.orientation.selected = base_wcs_layer_label
+        self.orientation.selected = default_orientation_label(self._selected_viewer_ndim)
 
     @observe('east_left', 'rotation_angle')
     def _update_layer_label_default(self, event={}):
@@ -651,20 +708,74 @@ class Orientation(PluginTemplateMixin, ViewerSelectMixin):
         )
 
 
+def _get_orientation_viewers(app, ndim=None):
+    """All viewers that support WCS alignment/rotation (2D image and 3D cube viewers),
+    optionally restricted to those displaying data of dimensionality ``ndim``."""
+    return [viewer for viewer in app._viewer_store.values()
+            if viewer_supports_orientation(viewer) and
+            (ndim is None or viewer_orientation_ndim(viewer) == ndim)]
+
+
+def _viewer_accepts_wcs_layer(viewer, data):
+    """Whether a WCS-only orientation layer ``data`` can serve as reference data for
+    ``viewer``: 2D layers belong in image viewers and 3D layers in cube viewers."""
+    return (viewer_supports_orientation(viewer) and
+            viewer_orientation_ndim(viewer) == data.ndim)
+
+
+def _data_has_spatial_wcs(data):
+    return get_spatial_wcs(getattr(data, 'coords', None)) is not None
+
+
+def wcs_layer_label_for_ndim(label, ndim):
+    """Data label of the WCS-only orientation layer ``label`` for data of dimensionality
+    ``ndim``.
+
+    Image (2D) and cube (3D) viewers are aligned independently and therefore use separate
+    orientation layers: the layers used by cube viewers carry a ``' (cube)'`` suffix.
+    """
+    if ndim == 3 and not label.endswith(cube_wcs_layer_suffix):
+        return label + cube_wcs_layer_suffix
+    return label
+
+
+def default_orientation_label(ndim):
+    """Label of the default orientation layer for image (``ndim=2``) or cube (``ndim=3``)
+    viewers."""
+    return wcs_layer_label_for_ndim(base_wcs_layer_label, ndim)
+
+
 def add_wcs_data_to_app(app, data, data_label=None):
-    app._jdaviz_helper.load(data, format='Image',
-                            data_label=data_label, viewer=[])
+    if data.data.ndim == 3:
+        # 3D WCS-only layers (for cube viewers) bypass the importers: they must not
+        # be treated as science cubes (unit conversion, auto-extraction, etc.)
+        glue_data = Data(label=data_label, coords=data.wcs)
+        glue_data.meta.update(data.meta)
+        # glue has a data translator for NDDataArray (but not for plain NDData), which is
+        # needed by anything calling ``helper.get_data`` on this layer
+        glue_data.meta['_native_data_cls'] = NDDataArray
+        glue_data.add_component(component=Component.autotyped(data.data, units=''),
+                                label='DATA')
+        app.add_data(glue_data, data_label=data_label)
+    else:
+        app._jdaviz_helper.load(data, format='Image',
+                                data_label=data_label, viewer=[])
     # TODO: refactor logic to avoid having to send an AddDataMessage just to update icons
     # ensure that icons are updated by forcing a call to app._on_layers_changed
-    image_viewer = app.get_viewers_of_cls(ImvizImageView)[0]
+    viewers = (_get_orientation_viewers(app, ndim=data.data.ndim) or
+               _get_orientation_viewers(app))
     app.hub.broadcast(AddDataMessage(data=app.data_collection[data_label],
-                                     viewer=image_viewer, viewer_id=image_viewer.reference,
+                                     viewer=viewers[0], viewer_id=viewers[0].reference,
                                      sender=app))
 
 
 def link_image_data(app, align_by='pixels', wcs_fallback_scheme=None, wcs_fast_approximation=True,
                     error_on_fail=False):
     """(Re)link loaded data in Imviz with the desired link type.
+
+    Images (shown in 2D image viewers) and spectral cubes (shown in 3D cube viewers)
+    are aligned independently: each kind has its own reference data and, when aligned
+    by WCS, its own default orientation layer (see `default_orientation_label`).
 
     .. note::
 
@@ -731,30 +842,17 @@ def link_image_data(app, align_by='pixels', wcs_fallback_scheme=None, wcs_fast_a
 
     old_align_by = getattr(app, '_align_by', None)
 
-    # In WCS linking, changing orientation layer is done within Orientation plugin,
-    # so here we assume viewer.state.reference_data is already the desired
-    # orientation by the time this function is called.
-    #
-    # In pixels linking, Affine approximation does not matter.
-    #
-    # data1 = reference, data2 = actual data
-    data_already_linked = []
-    image_viewers = app.get_viewers_of_cls(ImvizImageView)
-    if not len(image_viewers):
+    orientation_viewers = _get_orientation_viewers(app)
+    if not len(orientation_viewers):
         return
-    if (align_by == old_align_by and
-            (align_by == "pixels" or wcs_fast_approximation == app._wcs_fast_approximation)):
-        # We are only here to link new data with existing configuration,
-        # so no need to relink existing data.
-        for link in app.data_collection.external_links:
-            if hasattr(link, 'data2'):
-                data_already_linked.append(link.data2)
-            if hasattr(link, 'comp_from'):  # for Source Catalogs, which are linked by ComponentLink
-                data_already_linked.append(link.comp_from.data)
-    else:  # pragma: no cover
+
+    relink_all = not (align_by == old_align_by and
+                      (align_by == "pixels" or
+                       wcs_fast_approximation == app._wcs_fast_approximation))
+    if relink_all:  # pragma: no cover
         # Everything has to be relinked.
-        for viewer in image_viewers:
-            if len(viewer._marktags):
+        for viewer in orientation_viewers:
+            if len(getattr(viewer, '_marktags', [])):
                 raise ValueError(f"cannot change align_by (from '{app._align_by}' to "
                                  f"'{align_by}') when markers are present. "
                                  f" Clear markers with viewer.reset_markers() first")
@@ -764,59 +862,119 @@ def link_image_data(app, align_by='pixels', wcs_fallback_scheme=None, wcs_fast_a
     app._align_by = align_by
     app._wcs_fast_approximation = wcs_fast_approximation
 
-    # wcs -> pixels: First loaded real data will be reference.
-    if align_by == 'pixels' and old_align_by == 'wcs':
-        # default reference layer is the first-loaded image in default viewer:
-        refdata = image_viewers[0].first_loaded_data
-        if refdata is None:  # No data in viewer, just use first in collection  # pragma: no cover
-            iref = 0
-            refdata = app.data_collection[iref]
-        else:
-            iref = app.data_collection.index(refdata)
+    # images (2D) and cubes (3D) are aligned independently, each to their own reference data
+    for ndim in (2, 3):
+        viewers = [viewer for viewer in orientation_viewers
+                   if viewer_orientation_ndim(viewer) == ndim]
+        if not len(viewers):
+            continue
 
-        # set default layer to reference data in all viewers:
-        for viewer_id in app.get_viewer_ids():
-            app._change_reference_data(refdata.label, viewer_id=viewer_id)
+        refdata = _set_reference_data_for_ndim(app, ndim, viewers, align_by, old_align_by)
+        # when aligning by WCS but no data of this kind has a spatial WCS, the viewers of
+        # this kind stay aligned by pixels
+        wcs_linked = align_by == 'wcs' and refdata is not None and is_wcs_only(refdata)
 
-    # pixels -> wcs: Always the default orientation
-    elif align_by == 'wcs' and old_align_by == 'pixels':
-        # Have to create the default orientation first.
-        if base_wcs_layer_label not in app.data_collection.labels:
-            default_reference_layer = (image_viewers[0].first_loaded_data
-                                       or app.data_collection[0])
-            degn = get_compass_info(default_reference_layer.coords, default_reference_layer.shape)[-3]  # noqa: E501
+        if refdata is not None:
+            if ndim == 2:
+                _link_images_to_reference(app, refdata, align_by if wcs_linked else 'pixels',
+                                          relink_all=relink_all,
+                                          wcs_fallback_scheme=wcs_fallback_scheme,
+                                          wcs_fast_approximation=wcs_fast_approximation,
+                                          error_on_fail=error_on_fail)
+            else:
+                _link_cubes_to_reference(app, refdata, align_by if wcs_linked else 'pixels',
+                                         relink_all=relink_all,
+                                         wcs_fast_approximation=wcs_fast_approximation,
+                                         error_on_fail=error_on_fail)
+
+        for viewer in viewers:
+            # viewer-state needs to know link type for reset_limits behavior
+            viewer.state.linked_by_wcs = wcs_linked
+            # also need to store a copy in the viewer item for the data dropdown to access
+            viewer_item = app._get_viewer_item(viewer.reference)
+
+            viewer_refdata = refdata if wcs_linked else viewer.state.reference_data
+            viewer_item['reference_data_label'] = getattr(viewer_refdata, 'label', None)
+            viewer_item['linked_by_wcs'] = wcs_linked
+
+            # if changing from one link type to another, reset the limits:
+            if align_by != old_align_by:
+                viewer.state.reset_limits()
+
+
+def _set_reference_data_for_ndim(app, ndim, viewers, align_by, old_align_by):
+    """Determine the reference data for the ``ndim``-dimensional orientation ``viewers``
+    (creating the default orientation layer when aligning by WCS, if needed) and set it as
+    reference data in those viewers.
+
+    Returns the reference data, or `None` if there is no suitable data of this kind.
+    """
+    dc = app.data_collection
+
+    if align_by == 'wcs':
+        # Always the default orientation (unless the viewer already uses another
+        # orientation layer).
+        label = default_orientation_label(ndim)
+        if label not in dc.labels:
+            wrt_data = viewers[0].first_loaded_data
+            if wrt_data is None or not _data_has_spatial_wcs(wrt_data):
+                wrt_data = next((d for d in dc if d.ndim == ndim and not is_wcs_only(d)
+                                 and _data_has_spatial_wcs(d)), None)
+            if wrt_data is None:
+                return None
+            degn = get_compass_info(get_spatial_wcs(wrt_data.coords),
+                                    get_spatial_shape(wrt_data))[-3]
             # Default rotation is the same orientation as the original reference data:
-            rotation_angle = -degn * u.deg
-            ndd = _get_rotated_nddata_from_label(app, default_reference_layer.label, rotation_angle)
-            add_wcs_data_to_app(app, ndd, data_label=base_wcs_layer_label)
+            ndd = _get_rotated_nddata_from_label(app, wrt_data.label, -degn * u.deg)
+            add_wcs_data_to_app(app, ndd, data_label=label)
 
-        # set default layer to reference data in all viewers:
-        for viewer_id in app.get_viewer_ids():
-            app._change_reference_data(base_wcs_layer_label, viewer_id=viewer_id)
+        for viewer in viewers:
+            if not is_wcs_only(viewer.state.reference_data):
+                app._change_reference_data(label, viewer_id=viewer.reference)
+        return dc[label]
 
-        refdata = app.data_collection[base_wcs_layer_label]
-        iref = app.data_collection.index(refdata)
+    # pixels: the first loaded real data is the reference
+    refdata = viewers[0].state.reference_data if old_align_by != 'wcs' else None
+    if refdata is None or is_wcs_only(refdata):
+        refdata = viewers[0].first_loaded_data
+    if refdata is None:  # No data in viewer, just use first in collection
+        refdata = next((d for d in dc if d.ndim == ndim and not is_wcs_only(d)), None)
+    if refdata is None:
+        return None
 
-    # Re-use current reference data.
-    else:
-        # If 'Default Orientation' is loaded, reference that image
-        if base_wcs_layer_label in app.data_collection:
-            refdata = app.data_collection[base_wcs_layer_label]
-            iref = app.data_collection.index(refdata)
-        # otherwise, re-use the current image. Note: this will degrade performance
-        else:
-            refdata, iref = get_reference_image_data(app)
+    if old_align_by == 'wcs':
+        # wcs -> pixels: images share the same (pixel-linked) reference data, whereas each
+        # cube viewer falls back to its own first-loaded cube (cubes are not pixel-linked)
+        for viewer in viewers:
+            viewer_refdata = refdata if ndim == 2 else (viewer.first_loaded_data or refdata)
+            app._change_reference_data(viewer_refdata.label, viewer_id=viewer.reference)
+    return refdata
 
-        # App just loaded, nothing yet, so take first image.
-        if refdata is None:
-            refdata = image_viewers[0].first_loaded_data
-            if refdata is None:  # No data in viewer, just use first in collection
-                iref = 0
-                refdata = app.data_collection[iref]
-            else:   # pragma: no cover
-                iref = app.data_collection.index(refdata)
 
-    # With reference data changed, if needed, now we relink as needed.
+def _link_images_to_reference(app, refdata, align_by, relink_all=False,
+                              wcs_fallback_scheme=None, wcs_fast_approximation=True,
+                              error_on_fail=False):
+    """Link all 2D images (and source catalogs) to the 2D reference data ``refdata``
+    by pixels or by WCS."""
+    dc = app.data_collection
+    iref = dc.index(refdata)
+
+    # In WCS linking, changing orientation layer is done within Orientation plugin,
+    # so here we assume viewer.state.reference_data is already the desired
+    # orientation by the time this function is called.
+    #
+    # In pixels linking, Affine approximation does not matter.
+    #
+    # data1 = reference, data2 = actual data
+    data_already_linked = []
+    if not relink_all:
+        # We are only here to link new data with existing configuration,
+        # so no need to relink existing data.
+        for link in dc.external_links:
+            if hasattr(link, 'data2'):
+                data_already_linked.append(link.data2)
+            if hasattr(link, 'comp_from'):  # for Source Catalogs, which are linked by ComponentLink
+                data_already_linked.append(link.comp_from.data)
 
     links_list = []
     ids0 = refdata.pixel_component_ids
@@ -825,7 +983,7 @@ def link_image_data(app, align_by='pixels', wcs_fallback_scheme=None, wcs_fast_a
     # only unmanaged data (e.g. cubes) are preserved on a full relink
     relinked_data = {refdata}
 
-    for i, data in enumerate(app.data_collection):
+    for i, data in enumerate(dc):
 
         # Do not link with self or existing links.
         if i == iref or data in data_already_linked:
@@ -886,6 +1044,7 @@ def link_image_data(app, align_by='pixels', wcs_fallback_scheme=None, wcs_fast_a
             # 2. We are not touching fake WCS layers in pixel linking.
             # 3. We are not touching data without WCS in WCS linking.
             # 4. We are not touching 2D spectra, which are not spatially aligned with images.
+            # 5. We are not touching cubes, which are linked to their own 3D reference.
             if ((not layer_is_2d(data)) or layer_is_2d_spectrum(data) or
                     (align_by == "pixels" and data.meta.get(_wcs_only_label)) or
                     (align_by == "wcs" and not hasattr(data.coords, 'pixel_to_world'))):
@@ -929,38 +1088,193 @@ def link_image_data(app, align_by='pixels', wcs_fallback_scheme=None, wcs_fast_a
             links_list += new_links
             relinked_data.add(data)
 
-    if len(links_list) > 0:
-        with app.data_collection.delay_link_manager_update():
+    if align_by == 'pixels':
+        # links to/between the (hidden) 2D orientation layers are meaningless when aligned
+        # by pixels, drop them on a full relink (they are recreated when aligning by WCS)
+        relinked_data |= {d for d in dc if layer_is_2d(d) and is_wcs_only(d)}
+
+    if len(links_list) > 0 or relink_all:
+        with dc.delay_link_manager_update():
             if len(data_already_linked):
-                app.data_collection.add_link(links_list)  # Add to existing
+                dc.add_link(links_list)  # Add to existing
             else:
-                # set_links replaces all links in the data collection, so
-                # existing links between data not managed here (e.g. a cube
-                # and its uncertainty or extracted spectrum) must be
-                # preserved explicitly to avoid disconnecting them
-                for link in app.data_collection.external_links:
+                # set_links replaces all links in the data collection, so existing links
+                # not managed here must be preserved explicitly: links between data not
+                # relinked here (e.g. a cube and its extracted spectrum) as well as links
+                # of images/catalogs to other kinds of data (e.g. a moment map to its
+                # cube, created by component-type linking)
+                managed = {d for d in dc
+                           if (layer_is_2d(d) and not layer_is_2d_spectrum(d)) or
+                           d.meta.get('_importer') == 'SourceCatalogImporter'}
+                for link in dc.external_links:
                     if hasattr(link, 'data1'):  # LinkCollection (LinkSame, WCSLink, ...)
                         link_data = {link.data1, link.data2}
                     else:  # plain ComponentLink
                         link_data = ({cid.parent for cid in link.get_from_ids()} |
                                      {link.get_to_id().parent})
-                    if not (link_data & relinked_data):
+                    if not (link_data & relinked_data) or (link_data - managed):
                         links_list.append(link)
-                app.data_collection.set_links(links_list)  # Redo all links
+                dc.set_links(links_list)  # Redo all links
 
         app.hub.broadcast(SnackbarMessage(
             'Images successfully relinked', color='success', timeout=8000, sender=app))
 
-    for viewer in image_viewers:
-        wcs_linked = align_by == 'wcs'
-        # viewer-state needs to know link type for reset_limits behavior
-        viewer.state.linked_by_wcs = wcs_linked
-        # also need to store a copy in the viewer item for the data dropdown to access
-        viewer_item = app._get_viewer_item(viewer.reference)
 
-        viewer_item['reference_data_label'] = refdata.label
-        viewer_item['linked_by_wcs'] = wcs_linked
+class CubeWCSLink(MultiLink):
+    """Link the pixel axes of two 3D datasets (a cube and its WCS-only orientation layer)
+    through their APE 14 WCS.
 
-        # if changing from one link type to another, reset the limits:
-        if align_by != old_align_by:
-            viewer.state.reset_limits()
+    This is the 3D counterpart of glue's ``WCSLink`` but uses the low-level WCS API with
+    explicit unit conversion between the world axes (matched by physical type), rather
+    than ``astropy.wcs.utils.pixel_to_pixel``, which requires both WCS to return identical
+    high-level world objects (a FITS WCS yields a `~astropy.units.Quantity` for its
+    spectral axis whereas a GWCS yields a `~astropy.coordinates.SpectralCoord`).
+    """
+
+    def __init__(self, data1, data2):
+        self.data1 = data1
+        self.data2 = data2
+        self._wcs1 = data1.coords
+        self._wcs2 = data2.coords
+        self._to2 = self._world_axis_mapping(self._wcs1, self._wcs2)
+        self._to1 = self._world_axis_mapping(self._wcs2, self._wcs1)
+        # pixel component ids are in array order, the WCS pixel axes in the reverse order
+        super().__init__(data1.pixel_component_ids[::-1], data2.pixel_component_ids[::-1],
+                         forwards=self.forwards, backwards=self.backwards)
+
+    @staticmethod
+    def _is_spectral(physical_type):
+        return (physical_type or '').startswith(('em.', 'spect.'))
+
+    @classmethod
+    def _world_axis_mapping(cls, wcs_from, wcs_to):
+        """For each world axis of ``wcs_from``: the index of the matching world axis of
+        ``wcs_to`` and the function converting values between their units."""
+        types_from = list(wcs_from.world_axis_physical_types)
+        types_to = list(wcs_to.world_axis_physical_types)
+        mapping = []
+        for i, physical_type in enumerate(types_from):
+            if physical_type in types_to:
+                j = types_to.index(physical_type)
+            elif cls._is_spectral(physical_type):
+                j = next(j for j, t in enumerate(types_to) if cls._is_spectral(t))
+            else:
+                raise ValueError(f"no world axis matching '{physical_type}' found")
+            unit_from = u.Unit(wcs_from.world_axis_units[i] or '')
+            unit_to = u.Unit(wcs_to.world_axis_units[j] or '')
+            if unit_from == unit_to:
+                mapping.append((j, None))
+            else:
+                mapping.append((j, lambda values, unit_from=unit_from, unit_to=unit_to:
+                                (values * unit_from).to_value(unit_to, u.spectral())))
+        return mapping
+
+    @staticmethod
+    def _transform(wcs_from, wcs_to, mapping, *pixel):
+        world_from = wcs_from.pixel_to_world_values(*pixel)
+        world_to = [None] * wcs_to.world_n_dim
+        for values, (j, convert) in zip(world_from, mapping):
+            world_to[j] = values if convert is None else convert(values)
+        return tuple(wcs_to.world_to_pixel_values(*world_to))
+
+    def forwards(self, *pixel1):
+        return self._transform(self._wcs1, self._wcs2, self._to2, *pixel1)
+
+    def backwards(self, *pixel2):
+        return self._transform(self._wcs2, self._wcs1, self._to1, *pixel2)
+
+
+def _cube_affine_link(wcslink, n_samples=1000, tolerance=1):
+    """Approximate a 3D `WCSLink` between a cube and its WCS-only reference layer by an
+    affine transformation (the 3D equivalent of ``WCSLink.as_affine_link``, which only
+    supports 2D links).
+
+    Evaluating the full WCS transformation of a cube on every redraw is slow (in
+    particular for GWCS), whereas the mapping between the distortion-free reference layer
+    and a cube is affine to well within a pixel whenever the cube has no distortion and
+    its spectral axis is linearly related to the one of the reference layer.
+
+    Raises
+    ------
+    NoAffineApproximation
+        The deviation of the approximation exceeds ``tolerance`` pixels.
+    """
+    rng = np.random.default_rng(0)
+    pixel1 = [rng.uniform(-0.5, wcslink.data1.shape[cid.axis] - 0.5, n_samples)
+              for cid in wcslink.cids1]
+    pixel2 = wcslink.forwards(*pixel1)
+    keep = np.all(np.isfinite(pixel1 + list(pixel2)), axis=0)
+    if not np.any(keep):
+        raise NoAffineApproximation("no overlap between the cube and its reference layer")
+    pixel1 = np.array([p[keep] for p in pixel1]).T
+    pixel2 = np.array([p[keep] for p in pixel2]).T
+
+    design = np.hstack([pixel1, np.ones((len(pixel1), 1))])
+    coeffs = np.linalg.lstsq(design, pixel2, rcond=None)[0]  # (4, 3)
+    deviation = np.linalg.norm(design @ coeffs - pixel2, axis=1).max()
+    if deviation > tolerance:
+        raise NoAffineApproximation(f"could not find a good affine approximation "
+                                    f"(max deviation {deviation:.2f} pixels)")
+
+    matrix = np.vstack([coeffs.T, [0, 0, 0, 1]])
+    return AffineLink(data1=wcslink.data1, data2=wcslink.data2,
+                      cids1=wcslink.cids1, cids2=wcslink.cids2, matrix=matrix)
+
+
+def _link_cubes_to_reference(app, refdata, align_by, relink_all=False,
+                             wcs_fast_approximation=True, error_on_fail=False):
+    """Link all 3D data with a spatial WCS (cubes as well as 3D WCS-only orientation
+    layers) to the 3D reference data by WCS, or remove those links when aligning by pixels.
+
+    Unlike images, cubes are never pixel-linked here (their spectral links to e.g. extracted
+    spectra are handled by component-type linking and must be preserved), so these links are
+    added/removed individually rather than through ``DataCollection.set_links``.
+    """
+    dc = app.data_collection
+    wcs_only_labels = get_wcs_only_layer_labels(app)
+
+    def is_cube_orientation_link(link):
+        data1, data2 = getattr(link, 'data1', None), getattr(link, 'data2', None)
+        if data1 is None or data2 is None:
+            return False
+        return (data1.ndim == 3 and data2.ndim == 3 and
+                (data1.label in wcs_only_labels or data2.label in wcs_only_labels))
+
+    existing_links = [link for link in dc.external_links if is_cube_orientation_link(link)]
+
+    if align_by != 'wcs':
+        if len(existing_links):
+            dc.remove_link(existing_links)
+        return
+
+    new_links = []
+    stale_links = []
+    for data in dc:
+        if data is refdata or not layer_is_3d(data) or not _data_has_spatial_wcs(data):
+            continue
+        links_to_ref = [link for link in existing_links
+                        if {link.data1, link.data2} == {refdata, data}]
+        if len(links_to_ref) and not relink_all:
+            continue
+        stale_links += links_to_ref
+        try:
+            wcslink = CubeWCSLink(refdata, data)
+            if wcs_fast_approximation:
+                try:
+                    wcslink = _cube_affine_link(wcslink)
+                except NoAffineApproximation:
+                    pass
+            new_links.append(wcslink)
+        except Exception as e:  # pragma: no cover
+            if error_on_fail:
+                raise
+            app.hub.broadcast(SnackbarMessage(
+                f"Error linking '{data.label}' to '{refdata.label}': "
+                f"{repr(e)}", color="warning", timeout=8000, sender=app))
+
+    if len(stale_links) or len(new_links):
+        with dc.delay_link_manager_update():
+            if len(stale_links):
+                dc.remove_link(stale_links)
+            if len(new_links):
+                dc.add_link(new_links)
