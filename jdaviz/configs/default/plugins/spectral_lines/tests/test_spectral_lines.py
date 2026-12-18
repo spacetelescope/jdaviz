@@ -1,6 +1,7 @@
 import astropy.units as u
 import numpy as np
 from astropy.table import QTable
+from glue_jupyter.bqplot.common.line_layers import BqplotVerticalLineLayerArtist
 from numpy.testing import assert_allclose
 
 
@@ -135,7 +136,7 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
     # a new component gets its own column, initially unshifted (z=0)
     plugin.component.add_choice('second')
     assert plugin.component_selected == 'second'
-    assert plugin.component_redshift == 0
+    assert plugin.redshift == 0
     assert_allclose(col('second'), rest_wav)
     assert_allclose(component_lines_field('obs'), rest_wav)
 
@@ -144,7 +145,7 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
 
     # adjusting the redshift updates only the selected component's column
     # and its entries in component_lines
-    plugin.component_redshift = 0.1
+    plugin.redshift = 0.1
     assert_allclose(col('second'), rest_wav * 1.1)
     assert_allclose(col('default'), rest_wav)
     assert_allclose(component_lines_field('obs'), rest_wav * 1.1)
@@ -169,7 +170,7 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
     assert plugin._get_data_component_id(line_data, 'observed wavelength:second') is None
     assert_allclose(col('renamed'), rest_wav * 1.1)
     assert plugin.component_selected == 'renamed'
-    assert plugin.component_redshift == 0.1
+    assert plugin.redshift == 0.1
 
     # the plugin-managed component column should also reflect the rename
     assert 'observed wavelength:renamed' in line_data.meta['_jdaviz_plugin_component_column']
@@ -185,7 +186,7 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
     plugin.component.remove_choice('renamed')
     assert plugin._get_data_component_id(line_data, 'observed wavelength:renamed') is None
     assert plugin.component_selected == 'default'
-    assert plugin.component_redshift == 0
+    assert plugin.redshift == 0
     assert_allclose(col('default'), rest_wav)
 
     # the plugin-managed component column should no longer include the removed component
@@ -194,3 +195,45 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
     # component_lines reflects the fallback to 'default', unshifted and visible
     assert_allclose(component_lines_field('obs'), rest_wav)
     assert component_lines_field('show') == [True, True]
+
+
+def test_spectral_lines_workflow(deconfigged_helper, spectrum1d):
+    deconfigged_helper._app.state.dev_spectral_lines = True
+    deconfigged_helper.load(spectrum1d, format='1D Spectrum', data_label='my_spec')
+    viewer = deconfigged_helper._app.get_viewer('1D Spectrum')
+    original_marks = list(viewer.figure.marks)
+
+    rest_wav = np.array([6500., 7000., 7500.])
+    ldr = deconfigged_helper.loaders['object']
+    ldr.object = QTable({'wavelength': rest_wav * u.AA})
+    ldr.format = 'Spectral Lines'
+    importer = ldr.importer
+    importer.data_label = 'lines'
+    importer.viewer.create_new = 'Spectral Line Table'
+    importer()
+
+    table_menu = deconfigged_helper.viewers['Spectral Line Table'].data_menu
+    assert table_menu.data_labels_loaded == ['lines']
+    assert not any(isinstance(layer, BqplotVerticalLineLayerArtist) for layer in viewer.layers)
+    assert list(viewer.figure.marks) == original_marks
+
+    menu = deconfigged_helper.viewers['1D Spectrum'].data_menu
+    menu.add_data('lines')
+    artist, = [layer for layer in viewer.layers
+               if isinstance(layer, BqplotVerticalLineLayerArtist)]
+    mark = artist.line_mark
+    assert mark in viewer.figure.marks
+    assert mark.visible
+    x = np.asarray(mark.x)
+    assert_allclose(x[np.isfinite(x)], np.repeat(rest_wav, 2))
+
+    menu.set_layer_visibility('lines', False)
+    assert not mark.visible
+    menu.set_layer_visibility('lines', True)
+    assert mark.visible
+
+    deconfigged_helper.plugins['Spectral Lines'].redshift = 0.05
+    assert mark in viewer.figure.marks
+    assert mark.visible
+    x = np.asarray(mark.x)
+    assert_allclose(x[np.isfinite(x)], np.repeat(rest_wav * 1.05, 2))

@@ -52,6 +52,7 @@ from jdaviz.core.loaders.resolvers.url.url import PresetURLResolver
 from jdaviz.core.registries import (tool_registry, tray_registry,
                                     viewer_registry, viewer_creator_registry,
                                     data_parser_registry, loader_resolver_registry)
+from jdaviz.core.spectral_line_layers import component_datasets, is_spectral_line_table
 from jdaviz.core.tools import ICON_DIR
 from jdaviz.utils import (SnackbarQueue, alpha_index, alpha_index_to_int, data_has_valid_wcs,
                           layer_is_table_data, layer_is_2d_spectrum, MultiMaskSubsetState,
@@ -363,7 +364,8 @@ class ApplicationState(State):
     # PRs to add to changelog when removing dev_spectral_lines dev-flag:
     # line list database loader: #4305, #4314, #4319, #4386, #4401
     # - Add consolidated emission line list and ability to query database in API. [#4314, 4330]
-    # line list plugin: #4375
+    # - line list plugin: #4375
+    # - plotting spectral lines: #4475
     dev_spectral_lines = CallbackProperty(
         False, docstring='Whether to enable developer mode for the Spectral Lines plugin')
     # PRs to add to changelog when removing dev_mos_loader dev-flag: #4357, #4583
@@ -3100,6 +3102,11 @@ class PrivateApplication(VuetifyTemplate, HubListener):
 
     def data_item_remove(self, data_label):
         data = self.data_collection[data_label]
+        # Component plotting entries belong to their source table, but are
+        # independent layers (not subsets or profile reference data).
+        for component_data in list(component_datasets(data).values()):
+            if component_data in self.data_collection:
+                self.data_item_remove(component_data.label)
         orientation_plugin = self._jdaviz_helper.plugins.get("Orientation")
         if orientation_plugin is not None and orientation_plugin.align_by == "WCS":
             from jdaviz.configs.imviz.plugins.orientation.orientation import base_wcs_layer_label
@@ -3119,13 +3126,19 @@ class PrivateApplication(VuetifyTemplate, HubListener):
             self.remove_data_from_viewer(viewer_id, data_label)
 
             if len(viewer.layers) != 0 and getattr(viewer.state, 'reference_data', '') is None:
-                data_to_remove = [other_data.label for other_data in self.data_collection
-                                  if other_data.label in viewer.data_menu.data_labels_loaded and
-                                  other_data.label != data_label]
+                data_to_remove = [
+                    other_data.label for other_data in self.data_collection
+                    if other_data.label in viewer.data_menu.data_labels_loaded
+                    and other_data.label != data_label
+                    and not (hasattr(viewer, '_sync_spectral_line_links')
+                             and is_spectral_line_table(other_data))
+                ]
 
                 _ = [self.remove_data_from_viewer(viewer_id, data_label)
                      for data_label in data_to_remove]
 
+                if not data_to_remove:
+                    continue
                 snackbar_message = SnackbarMessage(
                     f"Reference data for viewer '{viewer_id}' was removed from the app. "
                     f"The viewer no longer supports the following data: "

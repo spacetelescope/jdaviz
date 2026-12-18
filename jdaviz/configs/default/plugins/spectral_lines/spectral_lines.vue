@@ -27,9 +27,9 @@
       v-model:selected="component_selected"
       label="Component"
       api_hint="plg.component ="
-      api_hint_add="plg.component.add_choice"
-      api_hint_rename="plg.component.rename_choice"
-      api_hint_remove="plg.component.remove_choice"
+      api_hint_add="plg.add_component"
+      api_hint_rename="plg.rename_component"
+      api_hint_remove="plg.remove_component"
       :api_hints_enabled="api_hints_enabled"
       hint="Current selected kinematic component. Select or create new to modify."
     ></plugin-editable-select>
@@ -39,7 +39,7 @@
     <v-row>
       <v-text-field
         variant="underlined"
-        v-model.number="component_redshift"
+        v-model.number="redshift"
         type="number"
         step="0.0001"
         min="0"

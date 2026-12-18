@@ -70,6 +70,7 @@ from jdaviz.core.tools import ICON_DIR
 from jdaviz.core.user_api import UserApiWrapper, PluginUserApi
 from jdaviz.core.registries import tray_registry, viewer_registry, loader_resolver_registry
 from jdaviz.core.sonified_layers import SonifiedDataLayerArtist
+from jdaviz.core.spectral_line_layers import is_spectral_line_table
 from jdaviz.style_registry import PopoutStyleWrapper
 from jdaviz.utils import (
     get_subset_type, is_wcs_only, is_not_wcs_only, wcs_is_spectral,
@@ -202,6 +203,11 @@ def show_widget(widget, loc, title, height=None):
 
     else:
         raise ValueError(f"Unrecognized display location: {loc}")
+
+
+def _is_spectrum_data(data):
+    return (data.meta.get('_importer') == 'SpectrumImporter' or
+            data.meta.get('_data_type') == '1D Spectrum')
 
 
 def _is_spectrum_viewer(viewer):
@@ -5134,6 +5140,8 @@ class DatasetSelect(SelectPluginComponent):
             return False
 
         def layer_in_spectrum_viewer(data):
+            if is_spectral_line_table(data):
+                return False
             if not len(self._app.get_viewer_reference_names()):
                 # then this is a bare Application object, so ignore this filter
                 return False
@@ -5194,8 +5202,7 @@ class DatasetSelect(SelectPluginComponent):
             return (is_image(data) or is_flux_cube(data)) and not is_2d_spectrum_or_trace(data)
 
         def is_spectrum(data):
-            return (data.meta.get('_importer') == 'SpectrumImporter' or
-                    data.meta.get('_data_type') == '1D Spectrum')
+            return _is_spectrum_data(data)
 
         def is_2d_spectrum_or_trace(data):
             return (data.meta.get('_importer') in ('Spectrum2DImporter', 'TraceImporter') and
