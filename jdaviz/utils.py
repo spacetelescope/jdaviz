@@ -465,22 +465,6 @@ def get_spatial_wcs(coords):
     return None
 
 
-def get_spatial_shape(data):
-    """Return the ``(ny, nx)`` spatial shape of a 2D image or a 3D cube.
-
-    For cubes, the spectral axis (``data.meta['spectral_axis_index']``, defaulting to 0)
-    is dropped.
-    """
-    if data.ndim == 2:
-        return tuple(data.shape)
-    if data.ndim == 3:
-        spectral_axis_index = data.meta.get('spectral_axis_index', 0)
-        if spectral_axis_index == 0:
-            return (data.shape[1], data.shape[2])
-        return (data.shape[1], data.shape[0])
-    raise ValueError(f"spatial shape is only defined for 2D or 3D data, got ndim={data.ndim}")
-
-
 def layer_is_table_data(layer):
     return isinstance(layer, BaseData) and layer.ndim == 1
 
