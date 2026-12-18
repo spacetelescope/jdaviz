@@ -434,27 +434,26 @@ def get_spatial_wcs(coords):
 
     # 3D GWCS with spatial axes: GWCS can't be sliced like a FITS WCS,
     # so fit a FITS SIP approximation of its celestial part
+
+    # if we already have a computed wcs, return this
+    spatial_wcs = getattr(coords, '_jdaviz_celestial_wcs', None)
+        if spatial_wcs is not None:
+            return spatial_wcs
+
     if (isinstance(coords, gwcs) and type(coords) is not SpectralGWCS and
             getattr(coords, 'pixel_n_dim', None) == 3 and
             any((t or '').startswith('pos.') for t in coords.world_axis_physical_types)):
-        # the fit is comparatively expensive and this is called frequently on mouseover
-        # so cache result
-        spatial_wcs = getattr(coords, '_jdaviz_celestial_wcs', None)
-        if spatial_wcs is not None:
-            return spatial_wcs
-        try:
-            bounding_box = None
-            if coords.bounding_box is None:
-                # to_fits_sip requires a bounding box; derive one from the pixel shape
-                # (set on the WCS-only orientation layers of cubes) if available
-                if coords.pixel_shape is None:
-                    return None
-                bounding_box = tuple((-0.5, n - 0.5) for n in coords.pixel_shape)
-            spatial_wcs = WCS(coords.to_fits_sip(bounding_box=bounding_box))
-        except Exception:  # pragma: no cover
-            # fit failed: treat as having no supported spatial WCS
-            return None
-        # cache for next time
+
+        bounding_box = None
+        if coords.bounding_box is None:
+            # to_fits_sip requires a bounding box; derive one from the pixel shape
+            # (set on the WCS-only orientation layers of cubes) if available
+            if coords.pixel_shape is None:
+                return None
+            bounding_box = tuple((-0.5, n - 0.5) for n in coords.pixel_shape)
+        spatial_wcs = WCS(coords.to_fits_sip(bounding_box=bounding_box))
+
+        # cache result, the fit is expensive and this is called frequently on mouseover
         coords._jdaviz_celestial_wcs = spatial_wcs
 
         return spatial_wcs
