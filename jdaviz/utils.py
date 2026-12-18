@@ -437,8 +437,8 @@ def get_spatial_wcs(coords):
 
     # if we already have a computed wcs, return this
     spatial_wcs = getattr(coords, '_jdaviz_celestial_wcs', None)
-        if spatial_wcs is not None:
-            return spatial_wcs
+    if spatial_wcs is not None:
+        return spatial_wcs
 
     if (isinstance(coords, gwcs) and type(coords) is not SpectralGWCS and
             getattr(coords, 'pixel_n_dim', None) == 3 and
