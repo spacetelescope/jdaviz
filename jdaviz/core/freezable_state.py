@@ -36,10 +36,13 @@ class FreezableProfileViewerState(ProfileViewerState, FreezableState):
     show_uncertainty = DDCProperty(False, docstring='Whether to show data uncertainties')
 
     def _update_combo_ref_data(self):
-        # Echo resumes global callbacks before property callbacks. Complete
-        # the coordinate-frame transition before native artists see the new
-        # reference paired with the old, virtual line-only x component.
+        # Line tables provide positions, not a profile coordinate frame. Keep
+        # them out of reference choices so a line-only viewer can use its
+        # virtual x component while reference_data remains None.
         before = self.reference_data
+        # Changing choices can change reference_data. Delay callbacks until its
+        # x_att transition is complete; otherwise line artists can briefly see
+        # the new spectrum reference paired with the old virtual x component.
         with delay_callback(self, *self.callback_properties()):
             self.ref_data_helper.set_multiple_data([data for data in self.layers_data
                                                     if not is_spectral_line_table(data)])
