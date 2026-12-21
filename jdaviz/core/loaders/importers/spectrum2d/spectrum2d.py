@@ -209,6 +209,8 @@ class Spectrum2DImporter(BaseImporterToDataCollection, SpectrumInputExtensionsMi
                 sender=self, color='error', timeout=10000, traceback=e))
             return
 
+        ext.meta['extracted_from'] = data_label
+
         self.add_to_data_collection(ext, ext_data_label, viewer_select=self.ext_viewer,
                                     data_type='1D Spectrum')
         self._app.hub.broadcast(SnackbarMessage(
