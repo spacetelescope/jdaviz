@@ -4,8 +4,9 @@ import numpy as np
 from astropy import units as u
 from astropy.nddata import NDData
 from numpy.testing import assert_allclose
-from photutils.datasets import make_4gaussians_image
 from specutils import Spectrum
+
+from jdaviz.configs.imviz.tests.utils import make_4gaussians_image
 
 
 def test_boxzoom(cubeviz_helper, image_cube_hdu_obj_microns):

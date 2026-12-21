@@ -6,6 +6,7 @@ import warnings
 from collections import deque
 from comm import DummyComm
 from contextlib import contextmanager
+from inspect import signature
 import ipywidgets.widgets.widget as _widget_mod
 from urllib.parse import urlparse
 import fnmatch
@@ -1387,10 +1388,10 @@ def _register_random_cmap(
     contains more than 10,000 labels, adjust the `ncolors`
     kwarg to ensure uniqueness.
     """
-    if PHOTUTILS_GE_3:
-        cmap = make_random_cmap(n_colors=ncolors, seed=seed)
-    else:
-        cmap = make_random_cmap(ncolors=ncolors, seed=seed)
+    # photutils 3.0 renamed ncolors to n_colors, and 3.2 renamed seed to rng
+    ncolors_name = 'n_colors' if PHOTUTILS_GE_3 else 'ncolors'
+    seed_name = 'rng' if 'rng' in signature(make_random_cmap).parameters else 'seed'
+    cmap = make_random_cmap(**{ncolors_name: ncolors, seed_name: seed})
     cmap.colors[0] = bkg_color + [bkg_alpha]
     cmap.name = cmap_name
     glue_colormaps.add(cmap_name, cmap)
