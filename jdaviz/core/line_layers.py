@@ -1,16 +1,7 @@
 """Helpers for adding vertical line layers to bqplot viewers."""
 
-import numpy as np
 from glue.viewers.common.line_layers import BaseLineLayerArtist, add_line_layer
 from glue_jupyter.bqplot.common.line_layers import BqplotVerticalLineLayerArtist
-
-
-class ComputedVerticalLineLayerArtist(BqplotVerticalLineLayerArtist):
-    """Vertical lines using ``viewer.line_layer_positions(layer)`` in x-axis units."""
-
-    def compute_line_positions(self):
-        positions = np.asarray(self.view.line_layer_positions(self.layer)).ravel()
-        return np.unique(positions[np.isfinite(positions)])
 
 
 def is_line_layer(viewer, data):
