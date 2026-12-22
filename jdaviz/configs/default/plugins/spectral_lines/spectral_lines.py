@@ -1,10 +1,12 @@
+import numpy as np
 from glue.core.component import Component
 from glue.core.message import (ComponentsChangedMessage, DataCollectionAddMessage,
                                DataCollectionDeleteMessage, NumericalDataChangedMessage)
-from traitlets import List, Unicode, observe
+from traitlets import Float, Int, List, Unicode, observe
 
 from jdaviz.core.custom_traitlets import FloatHandleEmpty
-from jdaviz.core.events import AddDataMessage, RemoveDataMessage, DataRenamedMessage
+from jdaviz.core.events import (AddDataMessage, RemoveDataMessage, DataRenamedMessage,
+                                ViewerAddedMessage, ViewerRemovedMessage)
 from jdaviz.core.registries import tray_registry
 from jdaviz.core.spectral_line_layers import (rename_spectral_line_component,
                                               sync_spectral_line_components)
@@ -28,6 +30,10 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
     # redshift for all lines in the currently selected component. kept in sync
     # with the corresponding entry in self._components
     redshift = FloatHandleEmpty(0).tag(sync=True)
+    redshift_slider = Float(0).tag(sync=True)
+    redshift_slider_half_range = Float(0.1).tag(sync=True)
+    redshift_slider_step = Float(0.001).tag(sync=True)
+    redshift_slider_digits = Int(3).tag(sync=True)
 
     # read-only: per-line info (name, rest, obs, show) for the currently
     # selected component, for display in the UI
@@ -48,6 +54,10 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
 
         self._syncing_component_info = False
         self._renaming_component = False
+        self._updating_redshift_from_slider = False
+        self._resetting_redshift_slider = False
+        self._redshift_slider_base = 0.0
+        self._redshift_slider_viewers = {}
 
         self.viewer.add_filter('is_spectrum_viewer')
 
@@ -69,6 +79,9 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
 
         self.hub.subscribe(self, RemoveDataMessage,
                            handler=self._on_viewer_data_changed)
+
+        self.hub.subscribe(self, ViewerAddedMessage, handler=self._on_viewer_added)
+        self.hub.subscribe(self, ViewerRemovedMessage, handler=self._on_viewer_removed)
 
         # keep track of the spectral lines table in the data collection: pick up
         # a newly loaded line table, follow it if renamed, and drop the association
@@ -94,6 +107,10 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
 
         self._plugin_description = 'Plot spectral lines.'
         self.docs_link = f'https://jdaviz.readthedocs.io/en/{self.vdocs}/plugins/spectral_lines.html'  # noqa
+
+        for viewer in self._app._viewer_store.values():
+            self._watch_spectrum_viewer(viewer)
+        self._update_redshift_slider_range()
 
     def _irrelevant_msg_callback(self, *args):
         if not hasattr(self, 'viewer'):
@@ -129,6 +146,73 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
         # 'show' maps line-table row index to visibility (defaults to True)
         return {'redshift': 0.0, 'show': {}}
 
+    def _watch_spectrum_viewer(self, viewer):
+        if not hasattr(viewer, '_sync_spectral_line_links'):
+            return
+        viewer_id = getattr(viewer, 'reference_id', id(viewer))
+        if viewer_id in self._redshift_slider_viewers:
+            return
+        self._redshift_slider_viewers[viewer_id] = viewer
+        for attribute in ('x_min', 'x_max', 'layers'):
+            viewer.state.add_callback(attribute, self._update_redshift_slider_range)
+
+    def _on_viewer_added(self, msg):
+        viewer = self._app.get_viewer_by_id(msg.viewer_id)
+        if viewer is not None:
+            self._watch_spectrum_viewer(viewer)
+        self._update_redshift_slider_range()
+
+    def _on_viewer_removed(self, msg):
+        viewer = self._redshift_slider_viewers.pop(msg.viewer_id, None)
+        if viewer is not None:
+            for attribute in ('x_min', 'x_max', 'layers'):
+                viewer.state.remove_callback(attribute, self._update_redshift_slider_range)
+        self._update_redshift_slider_range()
+
+    def _on_spectrum_slider_range_changed(self, *args):
+        self._update_redshift_slider_range()
+
+    def _update_redshift_slider_range(self, *args):
+        """Use the widest visible selected-component spectrum view, or a fallback."""
+        half_range = 0.1
+        if self.component_selected:
+            component_label = self._component_col_name(self.component_selected)
+            candidates = []
+            for viewer in self._app._viewer_store.values():
+                if not hasattr(viewer, '_sync_spectral_line_links'):
+                    continue
+                x_min, x_max = viewer.state.x_min, viewer.state.x_max
+                if x_min is None or x_max is None or not np.isfinite([x_min, x_max]).all():
+                    continue
+                component_visible = any(
+                    layer.visible
+                    and getattr(layer.layer, 'meta', {}).get('_importer') ==
+                    'SpectralLinesComponent'
+                    and getattr(layer.layer, 'meta', {}).get('_spectral_line_column') ==
+                    component_label
+                    for layer in viewer.layers
+                )
+                if not component_visible:
+                    continue
+                midpoint = abs((x_max + x_min) / 2)
+                if midpoint == 0:
+                    continue
+                width = abs(x_max - x_min) / midpoint
+                if np.isfinite(width) and width > 0:
+                    candidates.append(width)
+            if candidates:
+                half_range = max(candidates)
+                digits = -np.log10(half_range)
+                digits = max(2, int(np.ceil(digits))) if digits > 0 else 1
+                half_range = float(np.round(half_range, digits))
+                self.redshift_slider_digits = max(3, digits + 1)
+            else:
+                self.redshift_slider_digits = 3
+
+        half_range = max(half_range, abs(self.redshift_slider))
+        self.redshift_slider_half_range = half_range
+        self.redshift_slider_step = half_range * 2 / 1000
+
     @staticmethod
     def _component_col_name(lbl):
         """Name of the line-table column corresponding to a component."""
@@ -150,6 +234,7 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
             return
         # Do not activate unplotted sources; the helper owns component synchronization.
         sync_spectral_line_components(self._app, msg.sender)
+        self._update_redshift_slider_range()
 
     def _get_data_component_id(self, data, col_name):
         """ComponentID in ``data`` with label ``col_name``, or None."""
@@ -323,7 +408,34 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
         finally:
             self._syncing_component_info = False
 
+        self._set_redshift_slider_base(info['redshift'])
         self._update_component_lines()
+        self._update_redshift_slider_range()
+
+    def _set_redshift_slider_base(self, redshift):
+        self._redshift_slider_base = float(redshift)
+        self._resetting_redshift_slider = True
+        try:
+            self.redshift_slider = 0
+        finally:
+            self._resetting_redshift_slider = False
+
+    @observe('redshift_slider')
+    def _on_redshift_slider_changed(self, change):
+        if (self._resetting_redshift_slider or self._syncing_component_info
+                or not self.component_selected):
+            return
+        self._updating_redshift_from_slider = True
+        try:
+            self.redshift = self._redshift_slider_base + change['new']
+        finally:
+            self._updating_redshift_from_slider = False
+
+    def vue_slider_reset(self, event=None):
+        """Rebase the relative slider at the current redshift after release."""
+        if self.redshift == '':
+            return
+        self._set_redshift_slider_base(self.redshift)
 
     @observe('redshift')
     def _on_redshift_changed(self, change):
@@ -333,13 +445,8 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
             return
         if self.redshift == '':
             return
-        if self.redshift < 0:
-            # redshift cannot be negative
-            self._syncing_component_info = True
-            try:
-                self.redshift = 0
-            finally:
-                self._syncing_component_info = False
+        if not self._updating_redshift_from_slider:
+            self._set_redshift_slider_base(self.redshift)
         self._components.setdefault(self.component_selected, self._default_component_info())
         self._components[self.component_selected]['redshift'] = self.redshift
         for data in self._get_all_line_tables():
@@ -353,6 +460,9 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
                                            'redshift'))
 
     def _on_viewer_data_changed(self, msg=None):
+        if msg is not None and getattr(msg, 'viewer', None) is not None:
+            self._watch_spectrum_viewer(msg.viewer)
+        self._update_redshift_slider_range()
         self._set_relevant()
         if self.disabled_msg or self.irrelevant_msg:
             return
@@ -372,11 +482,13 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
 
         sync_spectral_line_components(self._app, data)
         self._update_component_lines()
+        self._update_redshift_slider_range()
 
     def _on_data_collection_delete(self, msg):
         if msg.data.label == self.line_table:
             self.line_table = ''
             self._update_component_lines()
+        self._update_redshift_slider_range()
 
     def _on_data_renamed(self, msg):
         if msg.old_label == self.line_table:

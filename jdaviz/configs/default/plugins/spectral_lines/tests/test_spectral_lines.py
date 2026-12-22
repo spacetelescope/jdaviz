@@ -4,6 +4,9 @@ from astropy.table import QTable
 from glue_jupyter.bqplot.common.line_layers import BqplotVerticalLineLayerArtist
 from numpy.testing import assert_allclose
 
+from jdaviz.core.events import NewViewerMessage
+from jdaviz.configs.specviz.plugins.viewers import Spectrum1DViewer
+
 
 def test_spectral_lines_relevancy(deconfigged_helper, spectrum1d, image_nddata_wcs):
 
@@ -132,7 +135,6 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
     assert_allclose(component_lines_field('rest'), rest_wav)
     assert_allclose(component_lines_field('obs'), rest_wav)
     assert component_lines_field('show') == [True, True]
-
     # a new component gets its own column, initially unshifted (z=0)
     plugin.component.add_choice('second')
     assert plugin.component_selected == 'second'
@@ -150,6 +152,46 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
     assert_allclose(col('default'), rest_wav)
     assert_allclose(component_lines_field('obs'), rest_wav * 1.1)
     assert_allclose(component_lines_field('rest'), rest_wav)
+
+    # The slider offsets the selected component's current redshift; releasing
+    # it rebases the slider without changing the selected value.
+    assert_allclose(plugin.redshift_slider_half_range, 0.1)
+    plugin.redshift_slider = 0.05
+    assert_allclose(plugin.redshift, 0.15)
+    assert_allclose(col('second'), rest_wav * 1.15)
+    plugin.vue_slider_reset()
+    assert plugin.redshift_slider == 0
+    assert_allclose(plugin.redshift, 0.15)
+    assert_allclose(plugin.redshift_slider_half_range, 0.1)
+
+    # Numeric edits reset the slider offset and become its new baseline.
+    plugin.redshift = 0.2
+    assert plugin.redshift_slider == 0
+    plugin.redshift_slider = -0.02
+    assert_allclose(plugin.redshift, 0.18)
+    assert_allclose(col('second'), rest_wav * 1.18)
+
+    # Selecting another component resets the slider around that component's z.
+    plugin.component_selected = 'default'
+    assert plugin.redshift_slider == 0
+    assert plugin.redshift == 0
+    plugin.redshift_slider = -0.02
+    assert_allclose(plugin.redshift, -0.02)
+    assert_allclose(col('default'), rest_wav * 0.98)
+    plugin.vue_slider_reset()
+    plugin.redshift = -0.04
+    assert_allclose(col('default'), rest_wav * 0.96)
+    plugin.redshift = 0
+    plugin.redshift_slider = 0.03
+    assert_allclose(plugin.redshift, 0.03)
+    assert_allclose(col('default'), rest_wav * 1.03)
+    plugin.component_selected = 'second'
+    assert plugin.redshift_slider == 0
+    assert_allclose(plugin.redshift, 0.18)
+    plugin.component_selected = 'default'
+    plugin.redshift = 0
+    plugin.component_selected = 'second'
+    plugin.redshift = 0.1
 
     # toggling visibility only affects the current component's display state
     plugin.vue_toggle_line_visibility(0)
@@ -195,6 +237,41 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
     # component_lines reflects the fallback to 'default', unshifted and visible
     assert_allclose(component_lines_field('obs'), rest_wav)
     assert component_lines_field('show') == [True, True]
+
+
+def test_spectral_lines_slider_range_uses_widest_visible_viewer(deconfigged_helper, spectrum1d):
+    deconfigged_helper._app.state.dev_spectral_lines = True
+    deconfigged_helper.load(spectrum1d, format='1D Spectrum', data_label='my_spec')
+    app = deconfigged_helper._app
+    plugin = app.get_tray_item_from_name('g-spectral-lines')
+
+    loader = deconfigged_helper.loaders['object']
+    loader.object = QTable({'wavelength': [6562.8, 7000] * u.AA})
+    loader.format = 'Spectral Lines'
+    importer = loader.importer
+    importer.data_label = 'lines'
+    importer.viewer.create_new = ''
+    importer()
+
+    source = app.data_collection['lines']
+    component_data = next(iter(source._spectral_line_component_data.values()))
+    first_viewer = app.get_viewer('1D Spectrum')
+    second_viewer = app._on_new_viewer(
+        NewViewerMessage(Spectrum1DViewer, None, sender=app), name='second spectrum')
+    first_viewer.data_menu.add_data(component_data.label)
+    second_viewer.data_menu.add_data(component_data.label)
+
+    first_viewer.state.x_min, first_viewer.state.x_max = 6600, 6700
+    second_viewer.state.x_min, second_viewer.state.x_max = 6500, 6800
+    first_half_range = abs(6700 - 6600) / abs((6700 + 6600) / 2)
+    second_half_range = abs(6800 - 6500) / abs((6800 + 6500) / 2)
+    assert_allclose(plugin.redshift_slider_half_range, round(second_half_range, 2))
+
+    second_viewer.data_menu.set_layer_visibility(component_data.label, False)
+    assert_allclose(plugin.redshift_slider_half_range, round(first_half_range, 2))
+
+    first_viewer.data_menu.set_layer_visibility(component_data.label, False)
+    assert plugin.redshift_slider_half_range == 0.1
 
 
 def test_spectral_lines_workflow(deconfigged_helper, spectrum1d):
