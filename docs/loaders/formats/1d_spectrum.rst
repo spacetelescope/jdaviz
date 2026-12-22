@@ -39,10 +39,12 @@ Supported File Formats
 ======================
 
 - FITS files with spectral data
-- ASDF files
+- ASDF files that can be opened with `roman_datamodels <https://roman-datamodels.readthedocs.io/en/latest/>`_
 - ECSV files with spectral columns
 
-The loader automatically detects and parses standard spectroscopic data formats.
+The loader automatically detects and parses standard spectroscopic data formats. 
+Spectra can also be loaded from Python objects that represent 1D arrays, 
+such as NumPy arrays or other array-like structures. See :ref:`loaders-source-python-object` for more information.
 
 UI Access
 =========
@@ -55,5 +57,6 @@ UI Access
 See Also
 ========
 
+- :ref:`loaders-source-python-object` - For information on loading 1D spectra from Python objects
 - :ref:`viewers-spectrum_1d` - For information on displaying 1D spectra
 - :ref:`plugins-gaussian_smooth` - For information on gaussian smoothing 1D spectra

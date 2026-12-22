@@ -1,3 +1,4 @@
+:nosearch:
 
 .. _cubeviz-display-cubes: 
 

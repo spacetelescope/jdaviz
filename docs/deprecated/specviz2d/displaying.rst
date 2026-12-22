@@ -1,3 +1,5 @@
+:nosearch:
+
 .. _specviz2d-displaying:
 
 ******************

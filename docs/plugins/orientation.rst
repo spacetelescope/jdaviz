@@ -78,7 +78,8 @@ API Access
 
 .. code-block:: python
 
-    plg = imviz.plugins['Orientation']
+    import jdaviz as jd
+    plg = jd.plugins['Orientation']
     plg.rotation_angle = 45  # degrees
     plg.align_by_wcs()  # North up, East left
 
@@ -86,7 +87,3 @@ API Access
    :module: jdaviz.configs.imviz.plugins.orientation.orientation
    :class: Orientation
 
-See Also
-========
-
-* :ref:`imviz-orientation` - Imviz orientation documentation

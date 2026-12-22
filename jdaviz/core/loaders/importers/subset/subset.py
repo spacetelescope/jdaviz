@@ -1,4 +1,4 @@
-from regions import Regions
+from regions import Region, Regions
 from specutils import SpectralRegion
 from traitlets import Unicode, Bool, observe
 from glue.core.message import (SubsetCreateMessage,
@@ -39,8 +39,8 @@ class SubsetImporter(BaseImporterToPlugin):
         self._on_label_changed()
 
     def _check_is_valid(self):
-        if not isinstance(self.input, (Regions, SpectralRegion)):
-            return 'Input must be a Regions or SpectralRegion object.'
+        if not isinstance(self.input, (Region, Regions, SpectralRegion)):
+            return 'Input must be a Region, Regions, or SpectralRegion object.'
 
         if not self.has_default_plugin:
             return 'Subset Tools plugin is not available.'

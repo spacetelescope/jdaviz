@@ -1,3 +1,5 @@
+:nosearch:
+
 .. |specviz2d_logo| image:: ../../logos/specviz2d\ icon.svg
     :height: 42px
 

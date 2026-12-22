@@ -1348,10 +1348,22 @@ class PluginApiReferencesDirective(SphinxDirective):
             return [error_node]
 
 
+def _exclude_deprecated_helper_search(app, docname, source):
+    # automodapi generates separate pages for both the top-level and module aliases.
+    helpers = ('Cubeviz', 'Imviz', 'Rampviz', 'Specviz', 'Specviz2d')
+    excluded = {f'api/jdaviz.{helper}' for helper in helpers}
+    excluded.update(
+        f'api/jdaviz.configs.{helper.lower()}.helper.{helper}' for helper in helpers
+    )
+    if docname in excluded:
+        source[0] = ':nosearch:\n\n' + source[0]
+
+
 def setup(app):
     app.add_directive('jdavizclihelp', JdavizCLIHelpDirective)
     app.add_directive('jdavizlanding', JdavizLandingPageDirective)
     app.add_directive('plugin-api-refs', PluginApiReferencesDirective)
     app.add_directive('plugin-availability', PluginAvailabilityDirective)
     app.connect('builder-inited', _generate_conf_settings_js)
+    app.connect('source-read', _exclude_deprecated_helper_search)
     app.add_js_file('jdaviz-conf-settings.js')

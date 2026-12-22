@@ -1,3 +1,5 @@
+:nosearch:
+
 .. |imviz_logo| image:: ../../logos/imviz\ icon.svg
     :height: 42px
 

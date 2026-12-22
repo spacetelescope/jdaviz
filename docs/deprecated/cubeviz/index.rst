@@ -1,3 +1,5 @@
+:nosearch:
+
 .. |cubeviz_logo| image:: ../../logos/cube.svg
     :height: 42px
 

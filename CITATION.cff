@@ -87,9 +87,9 @@ authors:
 - family-names: "Volfman"
   given-names: "Sabrina"
 title: "Jdaviz"
-version: 5.1.0
+version: 5.1.1
 doi: https://doi.org/10.5281/zenodo.5513927
-date-released: 2026-11-18
+date-released: 2026-12-11
 url: "https://github.com/spacetelescope/jdaviz"
 
 # see a full list of contributors here: https://github.com/spacetelescope/jdaviz/graphs/contributors

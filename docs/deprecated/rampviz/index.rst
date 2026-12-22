@@ -1,3 +1,5 @@
+:nosearch:
+
 .. |rampviz_logo| image:: ../../logos/rampviz.svg
     :height: 42px
 

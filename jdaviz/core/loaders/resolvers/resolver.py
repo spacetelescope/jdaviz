@@ -1505,7 +1505,7 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
         helper = self._app._jdaviz_helper
 
         if viewer.state.reference_data.ndim == 3:
-            coords = _get_celestial_wcs(viewer.state.reference_data.coords)
+            coords = get_spatial_wcs(viewer.state.reference_data.coords)
             skycoord_center = coords.pixel_to_world(
                 viewer.state.zoom_center_x, viewer.state.zoom_center_y
             )

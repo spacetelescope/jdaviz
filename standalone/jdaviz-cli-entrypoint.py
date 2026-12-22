@@ -4,8 +4,16 @@ import sys
 if __name__ == "__main__":
     multiprocessing.freeze_support()
 
-from pathlib import Path
 import os
+
+if sys.platform.startswith("linux"):
+    if getattr(sys, "frozen", False):
+        # GPU rendering is disabled by default in the frozen app on Linux, 
+        # because the bundled libstdc++ can lack symbols required by newer system 
+        # graphics drivers.
+        os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu")
+
+from pathlib import Path
 
 from qtpy import QtCore
 from qtpy.QtGui import QPixmap, QFont
@@ -80,6 +88,16 @@ def _should_show_startup_splash(args):
 
 
 if __name__ == "__main__":
+
+    if sys.platform.startswith("win"):
+        # outputs are silently discrarded instead of raising an error when the 
+        # console is not available (e.g., when running as a frozen app)
+        if sys.stdout is None:
+            sys.stdout = open(os.devnull, "w", encoding="utf-8")
+        if sys.stderr is None:
+            sys.stderr = open(os.devnull, "w", encoding="utf-8")
+        if sys.stdin is None:
+            sys.stdin = open(os.devnull, "r", encoding="utf-8")
 
     if _should_show_startup_splash(sys.argv[1:]):
         _show_early_splash()

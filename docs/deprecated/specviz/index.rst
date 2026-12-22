@@ -1,3 +1,5 @@
+:nosearch:
+
 .. |specviz_logo| image:: ../../logos/specicon.svg
     :height: 42px
 

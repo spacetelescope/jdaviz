@@ -1,3 +1,5 @@
+:nosearch:
+
 .. _jdaviz-api-configs:
 
 Helpers API

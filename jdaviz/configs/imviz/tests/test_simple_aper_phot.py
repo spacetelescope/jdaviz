@@ -16,14 +16,14 @@ from numpy.testing import assert_allclose, assert_array_equal
 import photutils
 from photutils.aperture import (ApertureStats, CircularAperture, EllipticalAperture,
                                 RectangularAperture, EllipticalAnnulus)
-from photutils.datasets import make_4gaussians_image
 from regions import (CircleAnnulusPixelRegion, CirclePixelRegion, CircleSkyRegion,
                      EllipsePixelRegion, RectanglePixelRegion, PixCoord)
 from specutils import Spectrum
 
 from jdaviz.configs.imviz.plugins.aper_phot_simple.aper_phot_plots import (
     _curve_of_growth, _radial_profile)
-from jdaviz.configs.imviz.tests.utils import BaseDeconfiggedImage_WCS_WCS, BaseImviz_WCS_NoWCS
+from jdaviz.configs.imviz.tests.utils import (BaseDeconfiggedImage_WCS_WCS,
+                                              BaseImviz_WCS_NoWCS, make_4gaussians_image)
 from jdaviz.core.custom_units_and_equivs import PIX2
 from jdaviz.core.unit_conversion_utils import flux_unit_conversion
 

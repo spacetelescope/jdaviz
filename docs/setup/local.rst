@@ -5,12 +5,6 @@
 Local Jupyter Installation
 ==========================
 
-.. note::
-
-    ``jdaviz`` is undergoing constant development. We encourage users to always update
-    to the latest version. In general, it is good practice to install the development
-    version following the instructions below as full released versions may lag behind.
-
 User Installation
 -----------------
 
@@ -42,17 +36,19 @@ to avoid version conflicts with other packages you may have installed, for examp
 Pip Install
 ^^^^^^^^^^^
 
-As noted above, we typically recommend installing the latest development version:
-
-.. code-block:: bash
-
-    pip install git+https://github.com/spacetelescope/jdaviz --upgrade
-
-A normal install will also work by installing the latest release version:
+We typically recommend installing the latest released version:
 
 .. code-block:: bash
 
     pip install jdaviz --upgrade
+
+You can also install the latest development version to get, e.g., the latest bug
+fixes that may not have been released yet, with the caveat that there may
+be features under active development that are not fully functional:
+
+.. code-block:: bash
+
+    pip install git+https://github.com/spacetelescope/jdaviz --upgrade
 
 Common Issues
 ^^^^^^^^^^^^^
