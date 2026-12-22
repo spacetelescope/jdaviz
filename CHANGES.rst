@@ -6,6 +6,8 @@ New Features
 
 - Allow pulling coordinates from metadata for astroquery and VO search. [#4571]
 
+- Consolidate table viewer header into toolbar. [#4635]
+
 Mosviz
 ^^^^^^
 
