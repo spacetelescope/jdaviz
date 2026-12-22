@@ -52,7 +52,7 @@ from jdaviz.core.loaders.resolvers.url.url import PresetURLResolver
 from jdaviz.core.registries import (tool_registry, tray_registry,
                                     viewer_registry, viewer_creator_registry,
                                     data_parser_registry, loader_resolver_registry)
-from jdaviz.core.spectral_line_layers import component_datasets, is_spectral_line_table
+from jdaviz.core.spectral_line_layers import is_spectral_line_table
 from jdaviz.core.tools import ICON_DIR
 from jdaviz.utils import (SnackbarQueue, alpha_index, alpha_index_to_int, data_has_valid_wcs,
                           layer_is_table_data, layer_is_2d_spectrum, MultiMaskSubsetState,
@@ -3104,7 +3104,9 @@ class PrivateApplication(VuetifyTemplate, HubListener):
         data = self.data_collection[data_label]
         # Component plotting entries belong to their source table, but are
         # independent layers (not subsets or profile reference data).
-        for component_data in list(component_datasets(data).values()):
+        component_data_items = list(getattr(
+            data, '_spectral_line_component_data', {}).values())
+        for component_data in component_data_items:
             if component_data in self.data_collection:
                 self.data_item_remove(component_data.label)
         orientation_plugin = self._jdaviz_helper.plugins.get("Orientation")

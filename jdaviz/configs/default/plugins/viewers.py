@@ -53,7 +53,7 @@ from jdaviz.core.freezable_state import FreezableProfileViewerState
 from jdaviz.core.line_layers import add_vertical_line_layer
 from jdaviz.core.spectral_line_layers import (
     is_spectral_line_table, observed_wavelength_id, sync_spectral_line_links,
-    sync_spectral_line_components, component_datasets)
+    sync_spectral_line_components)
 from jdaviz.core.marks import (LineUncertainties, ScatterMask,
                                OffscreenLinesMarks, TableSelectionMark)
 from jdaviz.core.registries import viewer_registry
@@ -1246,10 +1246,8 @@ class JdavizProfileView(JdavizViewerMixin, BqplotProfileView):
                 return True
             if observed_wavelength_id(data) is None or data not in self.session.data_collection:
                 return False
-            sync_spectral_line_components(self.jdaviz_app, data, create=True)
             add_vertical_line_layer(self, data, color=color, alpha=alpha, **layer_state)
-            for component_data in component_datasets(data).values():
-                self.jdaviz_app.add_data_to_viewer(self.reference, component_data.label)
+            sync_spectral_line_components(self.jdaviz_app, data)
             self.state.reset_limits()
             self.set_plot_axes()
             return True

@@ -149,7 +149,7 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
         if self._renaming_component:
             return
         # Do not activate unplotted sources; the helper owns projection recursion.
-        sync_spectral_line_components(self._app, msg.sender, create=False)
+        sync_spectral_line_components(self._app, msg.sender)
 
     def _get_data_component_id(self, data, col_name):
         """ComponentID in ``data`` with label ``col_name``, or None."""
@@ -261,7 +261,7 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
                 # artists whose source column is being removed.
                 with self._app.data_collection.delay_link_manager_update():
                     self._track_component_column(data, cid.label, remove=True)
-                    sync_spectral_line_components(self._app, data, create=False)
+                    sync_spectral_line_components(self._app, data)
                     for viewer in list(self._app._viewer_store.values()):
                         if hasattr(viewer, '_sync_spectral_line_links'):
                             viewer._sync_spectral_line_links()
@@ -300,7 +300,7 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
         finally:
             self._renaming_component = False
         for data in tables:
-            sync_spectral_line_components(self._app, data, create=False)
+            sync_spectral_line_components(self._app, data)
 
     def _on_component_remove(self, lbl):
         self._components.pop(lbl, None)
