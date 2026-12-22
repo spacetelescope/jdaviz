@@ -43,6 +43,8 @@ dependencies = [
     "spherical-geometry",
     "pytest>=9.1.1,<9.2",
     "lz4",  # this dep can be removed once roman_datamodels becomes a default dep
+    "botocore",
+    "boto3",
 ]
 license-files = ["LICENSE.rst", "licenses/IPYFILECHOOSER_LICENSE.rst", "licenses/IMEXAM_LICENSE.txt", "licenses/GINGA_LICENSE.txt", "licenses/TEMPLATE_LICENCE.rst"]
 dynamic = [
