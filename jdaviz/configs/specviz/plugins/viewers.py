@@ -101,9 +101,25 @@ class Spectrum1DViewer(JdavizProfileView, WithSliceIndicator):
             return True
 
         def spectrum_or_lines(data):
+            if data.meta.get('_importer') == 'SpectralLinesImporter':
+                components = getattr(data, '_spectral_line_component_data', {})
+                if components:
+                    return False
             return is_spectral_line_table(data) or _is_spectrum_data(data)
 
         self.data_menu._obj.dataset.add_filter(spectrum_or_lines, compatible_units)
+
+        # Component layers are child Data entries of their source line table.
+        # Keep hiding other child datasets, but make those components selectable
+        # as independent layers in the spectrum viewer's data menu.
+        dataset = self.data_menu._obj.dataset
+        dataset.remove_filter('not_child_layer')
+
+        def line_component_or_root(data):
+            return (self.jdaviz_app._get_assoc_data_parent(data.label) is None
+                    or data.meta.get('_importer') == 'SpectralLinesComponent')
+
+        dataset.add_filter(line_component_or_root)
         self.data_menu.layer.add_filter('not_trace', 'not_spatial_subset_in_profile_viewer')
 
     @property

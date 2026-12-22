@@ -148,7 +148,7 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
     def _on_line_table_changed(self, msg):
         if self._renaming_component:
             return
-        # Do not activate unplotted sources; the helper owns projection recursion.
+        # Do not activate unplotted sources; the helper owns component synchronization.
         sync_spectral_line_components(self._app, msg.sender)
 
     def _get_data_component_id(self, data, col_name):
@@ -281,7 +281,7 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
         new_col = self._component_col_name(new_lbl)
         self._renaming_component = True
         try:
-            # Rename projections first, so sync never deletes/recreates them while
+            # Rename component data first, so sync never deletes/recreates them while
             # the source columns transition to their new names.
             rename_spectral_line_component(self._app, old_lbl, new_lbl)
             for data in tables:
@@ -370,6 +370,7 @@ class SpectralLines(PluginTemplateMixin, ViewerSelectMixin, LoadersMixin):
             self._components.setdefault(lbl, self._default_component_info())
             self._add_component_column(lbl, data=data)
 
+        sync_spectral_line_components(self._app, data)
         self._update_component_lines()
 
     def _on_data_collection_delete(self, msg):

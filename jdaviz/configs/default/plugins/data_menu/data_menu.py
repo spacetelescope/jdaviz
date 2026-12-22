@@ -612,6 +612,12 @@ class DataMenu(TemplateMixin, LayerSelectMixin, DatasetSelectMixin):
             self.delete_app_enabled = True
             self.delete_app_tooltip = delete_app_tooltip
 
+        selected_layers = (self.layer.selected if isinstance(self.layer.selected, (list, tuple))
+                           else [self.layer.selected])
+        if any(self._is_spectral_line_component(layer) for layer in selected_layers):
+            self.delete_app_enabled = False
+            self.delete_app_tooltip = "Cannot remove spectral-line components from the app"
+
         # subset edit rules
         if self.selected_n_subsets == 1 and self.selected_n_layers == 1:
             self.subset_edit_enabled = True
@@ -723,6 +729,9 @@ class DataMenu(TemplateMixin, LayerSelectMixin, DatasetSelectMixin):
             The new label to assign to the data item.
         -----------
         """
+        if self._is_spectral_line_component(old_label):
+            raise ValueError("Spectral-line component layers cannot be renamed")
+
         # Check if this is a subset by looking in subset_groups
         is_subset = any(sg.label == old_label for sg in self._app.data_collection.subset_groups)
 
@@ -730,6 +739,12 @@ class DataMenu(TemplateMixin, LayerSelectMixin, DatasetSelectMixin):
             self._app._rename_subset(old_label, new_label)
         else:
             self._app.rename_data(old_label, new_label)
+
+    def _is_spectral_line_component(self, label):
+        if label not in self._app.data_collection.labels:
+            return False
+        return (self._app.data_collection[label].meta.get('_importer') ==
+                'SpectralLinesComponent')
 
     def _reset_rename_error_messages(self, old_label):
         """
@@ -1000,8 +1015,11 @@ class DataMenu(TemplateMixin, LayerSelectMixin, DatasetSelectMixin):
         Remove the selected layers from the entire app and all viewers.
         """
         # future improvement: allow overriding layer.selected via *args, with pre-validation
-        for layer in (self.layer.selected if isinstance(self.layer.selected,
-                                                        (list, tuple)) else [self.layer.selected]):
+        selected_layers = (self.layer.selected if isinstance(self.layer.selected, (list, tuple))
+                           else [self.layer.selected])
+        if any(self._is_spectral_line_component(layer) for layer in selected_layers):
+            raise ValueError("Spectral-line component layers cannot be removed from the app")
+        for layer in selected_layers:
             if layer in self.existing_subset_labels:
                 for sg in self._app.data_collection.subset_groups:
                     if sg.label == layer:

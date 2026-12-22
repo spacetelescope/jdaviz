@@ -36,51 +36,46 @@ def sync_spectral_line_components(app, source):
     extra component needs its own Data object to satisfy Glue's single x-axis
     requirement.
 
-    Projections are created only after the source or one of its projections is
-    plotted. Existing projection objects are reused for subsequent updates.
+    Every observed-wavelength component gets its own Data object and layer
+    label. Existing component data objects are reused for subsequent updates.
     """
     if source.meta.get('_importer') != 'SpectralLinesImporter':
         return
     if getattr(source, '_syncing_spectral_line_components', False):
         return
-    projections = getattr(source, '_spectral_line_component_data', None)
-    # defaultcomp_layers: vertical line layers in the spectrum viewer corresponding
-    # to the default line component (ie "observed wavelength:default")
-    # addlcomp_layers: vertical line layers corresponding to additional spectral components
-    # (ie "observed wavelength:custom component")
+    components = getattr(source, '_spectral_line_component_data', None)
+    primary = observed_wavelength_id(source)
+    default_component = components.get(primary) if components and primary else None
     defaultcomp_layers = [
         viewer for viewer in app._viewer_store.values()
-        if any(artist.layer is source for artist in viewer.layers)
+        if any(artist.layer is source or artist.layer is default_component
+               for artist in viewer.layers)
     ]
     addlcomp_layers = [
         viewer for viewer in app._viewer_store.values()
-        if projections and any(artist.layer in projections.values() for artist in viewer.layers)
+        if components and any(artist.layer is data
+                              for cid, data in components.items() if cid is not primary
+                              for artist in viewer.layers)
     ]
-    if projections is None and not defaultcomp_layers:
-        return
-
     source._syncing_spectral_line_components = True
     try:
-        if projections is None:
-            projections = {}
-        source._spectral_line_component_data = projections
+        if components is None:
+            components = {}
+        source._spectral_line_component_data = components
         columns = [cid for cid in source.main_components
                    if cid.label in source.meta.get('_jdaviz_plugin_component_column', [])]
-        primary = observed_wavelength_id(source)
         if primary not in columns and columns:
             primary = columns[0]
             source.meta['_spectral_line_column'] = primary.label
-        for cid, data in list(projections.items()):
-            if cid not in columns or cid is primary:
+        for cid, data in list(components.items()):
+            if cid not in columns:
                 if data in app.data_collection:
                     app.data_item_remove(data.label)
-                del projections[cid]
+                del components[cid]
         for cid in columns:
-            if cid is primary:
-                continue
             units = source.get_component(cid).units
-            if cid in projections and projections[cid] in app.data_collection:
-                data = projections[cid]
+            if cid in components and components[cid] in app.data_collection:
+                data = components[cid]
                 target = observed_wavelength_id(data)
                 values = source[cid]
                 if not np.array_equal(data[target], values, equal_nan=True):
@@ -94,7 +89,7 @@ def sync_spectral_line_components(app, source):
                              _spectral_line_component=component)
             data.add_component(Component(np.array(source[cid], copy=True), units=units),
                                cid.label)
-            projections[cid] = data
+            components[cid] = data
             app.add_data(data, notify_done=False)
             # Only newly-created components are automatically added. Redshift
             # changes must not re-add a component explicitly removed by a user.

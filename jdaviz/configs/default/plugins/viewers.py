@@ -1247,7 +1247,14 @@ class JdavizProfileView(JdavizViewerMixin, BqplotProfileView):
             if observed_wavelength_id(data) is None or data not in self.session.data_collection:
                 return False
             add_vertical_line_layer(self, data, color=color, alpha=alpha, **layer_state)
-            sync_spectral_line_components(self.jdaviz_app, data)
+            if data.meta.get('_importer') == 'SpectralLinesImporter':
+                sync_spectral_line_components(self.jdaviz_app, data)
+                for component_data in getattr(
+                        data, '_spectral_line_component_data', {}).values():
+                    self.jdaviz_app.add_data_to_viewer(self.reference, component_data.label)
+                # The original table remains available in the table viewer. In
+                # the spectrum viewer, show only its per-component layers.
+                self.remove_data(data)
             self.state.reset_limits()
             self.set_plot_axes()
             return True

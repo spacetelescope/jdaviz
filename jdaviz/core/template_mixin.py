@@ -2626,6 +2626,7 @@ class LayerSelect(SelectPluginComponent):
 
     def _layer_to_dict(self, layer_label):
         is_subset = None
+        renameable = True
         is_sonified = None
         subset_type = None
         zorder = None
@@ -2644,6 +2645,9 @@ class LayerSelect(SelectPluginComponent):
                                      (hasattr(layer, 'layer') and hasattr(layer.layer, 'subset_state')))  # noqa
                         if is_subset:
                             subset_type = get_subset_type(layer.layer)
+                    if (not is_subset and
+                            layer.layer.data.meta.get('_importer') == 'SpectralLinesComponent'):
+                        renameable = False
                     if is_sonified is None:
                         is_sonified = isinstance(layer, SonifiedDataLayerArtist)
                     if zorder is None:
@@ -2678,6 +2682,7 @@ class LayerSelect(SelectPluginComponent):
 
         return {"label": layer_label,
                 "is_subset": is_subset,
+                "renameable": renameable,
                 "is_sonified": is_sonified,
                 "subset_type": subset_type,
                 "zorder": zorder,

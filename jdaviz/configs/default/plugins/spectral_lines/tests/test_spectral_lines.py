@@ -218,22 +218,56 @@ def test_spectral_lines_workflow(deconfigged_helper, spectrum1d):
     assert list(viewer.figure.marks) == original_marks
 
     menu = deconfigged_helper.viewers['1D Spectrum'].data_menu
-    menu.add_data('lines')
-    artist, = [layer for layer in viewer.layers
-               if isinstance(layer, BqplotVerticalLineLayerArtist)]
+    plugin = deconfigged_helper._app.get_tray_item_from_name('g-spectral-lines')
+    plugin.component.add_choice('second')
+    plugin.component_selected = 'default'
+    assert {'lines [default]', 'lines [second]'} <= set(menu.data_labels_unloaded)
+    assert 'lines' not in menu.data_labels_unloaded
+    menu.add_data('lines [default]')
+    menu.add_data('lines [second]')
+    artists = {layer.layer.label: layer for layer in viewer.layers
+               if isinstance(layer, BqplotVerticalLineLayerArtist)}
+    assert set(artists) == {'lines [default]', 'lines [second]'}
+    artist = artists['lines [default]']
     mark = artist.line_mark
     assert mark in viewer.figure.marks
     assert mark.visible
     x = np.asarray(mark.x)
     assert_allclose(x[np.isfinite(x)], np.repeat(rest_wav, 2))
+    default_layer_item = next(item for item in menu._obj.layer_items
+                              if item['label'] == 'lines [default]')
+    assert default_layer_item['renameable'] is False
 
-    menu.set_layer_visibility('lines', False)
+    menu.set_layer_visibility('lines [default]', False)
     assert not mark.visible
-    menu.set_layer_visibility('lines', True)
+    menu.set_layer_visibility('lines [default]', True)
     assert mark.visible
 
-    deconfigged_helper.plugins['Spectral Lines'].redshift = 0.05
+    assert table_menu.data_labels_loaded == ['lines']
+    assert {'lines [default]', 'lines [second]'} <= set(menu.data_labels_loaded)
+    assert 'lines' not in menu.data_labels_loaded
+    assert 'lines' not in menu.data_labels_unloaded
+    with np.testing.assert_raises(ValueError):
+        menu.add_data('lines')
+    assert len([layer for layer in viewer.layers
+                if isinstance(layer, BqplotVerticalLineLayerArtist)]) == 2
+
+    menu.layer.selected = ['lines [default]']
+    assert menu._obj.delete_enabled
+    assert not menu._obj.delete_app_enabled
+    with np.testing.assert_raises_regex(ValueError, 'cannot be renamed'):
+        menu.rename('lines [default]', 'renamed default')
+    with np.testing.assert_raises_regex(ValueError, 'cannot be removed from the app'):
+        menu.remove_from_app()
+
+    plugin.redshift = 0.05
     assert mark in viewer.figure.marks
     assert mark.visible
     x = np.asarray(mark.x)
     assert_allclose(x[np.isfinite(x)], np.repeat(rest_wav * 1.05, 2))
+    assert_allclose(artists['lines [second]'].line_mark.x[
+        np.isfinite(artists['lines [second]'].line_mark.x)], np.repeat(rest_wav, 2))
+
+    menu.remove_from_viewer()
+    assert 'lines [default]' in deconfigged_helper._app.data_collection.labels
+    assert 'lines [default]' not in [layer.layer.label for layer in viewer.layers]
