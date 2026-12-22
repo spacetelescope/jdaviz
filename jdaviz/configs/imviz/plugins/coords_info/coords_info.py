@@ -903,8 +903,8 @@ class CoordsInfo(TemplateMixin, DatasetSelectMixin):
             for matched_marker_id in self._matched_markers.get(viewer._reference_id, []):
                 # NOTE: this currently assumes the the matched marker is a vertical line with a
                 # normalized y-scale
-                if (closest_extracted_from and closest_extracted_from not in
-                        self.marks[matched_marker_id].viewer.data_labels_visible):
+                if (closest_extracted_from is None or closest_extracted_from not in
+                        self.marks[matched_marker_id].viewer.data_menu.data_labels_visible):
                     continue
                 self.marks[matched_marker_id].update_xy([closest_i, closest_i], [0, 1])
                 self.marks[matched_marker_id].visible = True
