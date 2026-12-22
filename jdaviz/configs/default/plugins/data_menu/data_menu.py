@@ -612,12 +612,6 @@ class DataMenu(TemplateMixin, LayerSelectMixin, DatasetSelectMixin):
             self.delete_app_enabled = True
             self.delete_app_tooltip = delete_app_tooltip
 
-        selected_layers = (self.layer.selected if isinstance(self.layer.selected, (list, tuple))
-                           else [self.layer.selected])
-        if any(self._is_spectral_line_component(layer) for layer in selected_layers):
-            self.delete_app_enabled = False
-            self.delete_app_tooltip = "Cannot remove spectral-line components from the app"
-
         # subset edit rules
         if self.selected_n_subsets == 1 and self.selected_n_layers == 1:
             self.subset_edit_enabled = True
@@ -1015,10 +1009,9 @@ class DataMenu(TemplateMixin, LayerSelectMixin, DatasetSelectMixin):
         Remove the selected layers from the entire app and all viewers.
         """
         # future improvement: allow overriding layer.selected via *args, with pre-validation
+        removed_components = set()
         selected_layers = (self.layer.selected if isinstance(self.layer.selected, (list, tuple))
                            else [self.layer.selected])
-        if any(self._is_spectral_line_component(layer) for layer in selected_layers):
-            raise ValueError("Spectral-line component layers cannot be removed from the app")
         for layer in selected_layers:
             if layer in self.existing_subset_labels:
                 for sg in self._app.data_collection.subset_groups:
@@ -1026,6 +1019,15 @@ class DataMenu(TemplateMixin, LayerSelectMixin, DatasetSelectMixin):
                         self._app.data_collection.remove_subset_group(sg)
                         self.layer._update_items()
                         break
+            elif self._is_spectral_line_component(layer):
+                component = self._app.data_collection[layer].meta.get(
+                    '_spectral_line_component')
+                if component is None:
+                    raise ValueError(f"Cannot determine the spectral-line component for '{layer}'")
+                if component in removed_components:
+                    continue
+                self._app.get_tray_item_from_name('g-spectral-lines').remove_component(component)
+                removed_components.add(component)
             else:
                 self._app.data_item_remove(layer)
 

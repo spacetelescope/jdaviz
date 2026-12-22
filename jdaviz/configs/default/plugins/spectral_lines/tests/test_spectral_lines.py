@@ -331,11 +331,9 @@ def test_spectral_lines_workflow(deconfigged_helper, spectrum1d):
 
     menu.layer.selected = ['lines [default]']
     assert menu._obj.delete_enabled
-    assert not menu._obj.delete_app_enabled
+    assert menu._obj.delete_app_enabled
     with np.testing.assert_raises_regex(ValueError, 'cannot be renamed'):
         menu.rename('lines [default]', 'renamed default')
-    with np.testing.assert_raises_regex(ValueError, 'cannot be removed from the app'):
-        menu.remove_from_app()
 
     plugin.redshift = 0.05
     assert mark in viewer.figure.marks
@@ -345,6 +343,24 @@ def test_spectral_lines_workflow(deconfigged_helper, spectrum1d):
     assert_allclose(artists['lines [second]'].line_mark.x[
         np.isfinite(artists['lines [second]'].line_mark.x)], np.repeat(rest_wav, 2))
 
+    default_data = artists['lines [default]'].layer
+    second_data = artists['lines [second]'].layer
+    line_table_data = deconfigged_helper._app.data_collection['lines']
+    menu.remove_from_app()
+    assert line_table_data in deconfigged_helper._app.data_collection
+    assert ('observed wavelength:default' not in
+            line_table_data.meta['_jdaviz_plugin_component_column'])
+    assert default_data not in deconfigged_helper._app.data_collection
+    assert second_data in deconfigged_helper._app.data_collection
+    assert not any(layer.layer is default_data for layer in viewer.layers)
+    assert any(layer.layer is second_data for layer in viewer.layers)
+    assert table_menu.data_labels_loaded == ['lines']
+
+    menu.layer.selected = ['lines [second]']
     menu.remove_from_viewer()
-    assert 'lines [default]' in deconfigged_helper._app.data_collection.labels
-    assert 'lines [default]' not in [layer.layer.label for layer in viewer.layers]
+    assert second_data in deconfigged_helper._app.data_collection
+    assert not any(layer.layer is second_data for layer in viewer.layers)
+    plugin.remove_component('second')
+    assert second_data not in deconfigged_helper._app.data_collection
+    assert 'observed wavelength:second' not in line_table_data.meta[
+        '_jdaviz_plugin_component_column']
