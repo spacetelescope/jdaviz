@@ -53,7 +53,8 @@ __all__ = ['SnackbarQueue', 'enable_hot_reloading', 'bqplot_clear_figure',
            'wildcard_match', 'cmap_samples', 'glue_colormaps',
            'att_to_componentid', 'create_data_hash',
            'in_ra_comps', 'in_dec_comps', 'SPECTRAL_AXIS_COMP_LABELS',
-           'hst_obstype', 'suppress_widget_comms']
+           'hst_obstype', 'suppress_widget_comms', 'get_viewer_fov_data',
+           'get_viewer_fov_radius']
 
 NUMPY_LT_2_0 = not minversion("numpy", "2.0.dev")
 STDATAMODELS_LT_402 = not minversion(stdatamodels, "4.0.2.dev")
@@ -461,6 +462,45 @@ def get_spatial_wcs(coords):
 
     # 1D/spectral-only WCS, 3D WCS without celestial axes, or unsupported type
     return None
+
+
+def get_viewer_fov_data(viewer):
+    """Return the reference layer for an FOV.
+
+    WCS-aligned viewers use the reference frame. Pixel-aligned images can have
+    different WCSs, so use the top visible image or fall back to the reference.
+    """
+    state = viewer.state
+    if state.reference_data is None or getattr(state, 'linked_by_wcs', False):
+        return state.reference_data
+
+    i_top = get_top_layer_index(viewer)
+    return state.reference_data if i_top is None else state.layers[i_top].layer
+
+
+def get_viewer_fov_radius(viewer, skycoord_center=None, wcs=None):
+    """Return the angular distance to the farthest valid viewer corner, or `None`.
+
+    Viewer limits are not clipped to the image.
+    """
+    x_min, x_max, y_min, y_max = viewer.get_limits()
+    if None in (x_min, x_max, y_min, y_max) or x_min >= x_max or y_min >= y_max:
+        return None
+
+    if wcs is None:
+        data = get_viewer_fov_data(viewer)
+        wcs = None if data is None else get_spatial_wcs(data.coords)
+        if wcs is None:
+            return None
+
+    if skycoord_center is None:
+        skycoord_center = wcs.pixel_to_world((x_min + x_max) / 2, (y_min + y_max) / 2)
+
+    corners = wcs.pixel_to_world([x_min, x_min, x_max, x_max],
+                                 [y_min, y_max, y_max, y_min])
+    separations = skycoord_center.separation(corners)
+    valid = separations[np.isfinite(separations)]
+    return valid.max() if valid.size else None
 
 
 def layer_is_table_data(layer):
