@@ -6,6 +6,8 @@ New Features
 
 - Allow pulling coordinates from metadata for astroquery and VO search. [#4571]
 
+- Improves the "add column" tool in the table viewer. [#4634]
+
 Mosviz
 ^^^^^^
 
