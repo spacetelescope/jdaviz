@@ -93,7 +93,7 @@ class AstroqueryResolver(BaseConeSearchResolver):
             from astroquery.mast import MastMissions
 
             mission = MastMissions(mission=self.telescope.selected)
-            output = mission.query_region(skycoord_center, radius=radius.value)
+            output = mission.query_region(skycoord_center, radius=radius)
 
         elif self.telescope.selected == 'SDSS':
             from astroquery.sdss import SDSS
