@@ -22,6 +22,11 @@ Mosviz
 Bug Fixes
 ---------
 
+- Fix issue where the selected radius unit for some Astroquery searches was not preserved.
+
+- Fix issues with VO service specifications including FOV measures (radius vs diameter)
+  and data format strings required for the query. [#]
+
 Mosviz
 ^^^^^^
 
