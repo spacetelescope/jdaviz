@@ -17,9 +17,11 @@ from jdaviz.core.user_api import LoaderUserApi
 
 __all__ = ["VOResolver"]
 
-VO_PROTOCOL = {"Image": {'protocol': 'sia', 'size_arg': 'size'},
-               "Spectrum": {'protocol': 'ssa', 'size_arg': 'diameter'},
-               "Catalog": {'protocol': 'scs', 'size_arg': 'radius'}}
+VO_PROTOCOL = {
+    "Image": {'protocol': 'sia', 'size_arg': 'size', 'format': 'image/fits'},
+    "Spectrum": {'protocol': 'ssa', 'size_arg': 'diameter', 'format': 'fits'},
+    "Catalog": {'protocol': 'scs', 'size_arg': 'radius'},
+}
 
 
 @loader_resolver_registry("virtual observatory")
@@ -198,29 +200,26 @@ class VOResolver(BaseConeSearchResolver):
 
         Returns an astropy Table (or None if the resource returned no results).
         """
-        vo_service = self._full_registry_results[
-            self.resource_selected
-        ].get_service(service_type=VO_PROTOCOL[self.producttype_selected]['protocol'])
-        search_kwargs = {
-            VO_PROTOCOL[self.producttype_selected]['size_arg']: (
-                (self.radius * u.Unit(self.radius_unit.selected))
-                if self.radius > 0.0
-                else None
-            )
-        }
-        # search service using these coords.
+        protocol = VO_PROTOCOL[self.producttype_selected]
+        vo_service = self._full_registry_results[self.resource_selected].get_service(
+            service_type=protocol['protocol'])
+        # SIA takes the full width and SSA the diameter. SCS takes a radius.
+        size_arg = protocol['size_arg']
+        size = self.radius if size_arg == 'radius' else 2 * self.radius
+        search_kwargs = {size_arg: size * u.Unit(self.radius_unit.selected) if size > 0 else None}
+        if 'format' in protocol:
+            search_kwargs['format'] = protocol['format']
+
         try:
-            vo_results = vo_service.search(
-                skycoord_center,
-                **search_kwargs,
-                format=("" if self.producttype_selected == "Catalog" else "fits"),
-            )
+            vo_results = vo_service.search(skycoord_center, **search_kwargs)
         except Exception as e:  # nosec
             # Services are inconsistent in how they handle FORMAT. Whenever the failure looks
             # FORMAT related, retry once relying on the service default instead.
             # Any other query failure is reported by _query_single_coord_reporting.
-            if "format" not in str(e).lower():
+            if 'format' not in search_kwargs or 'format' not in str(e).lower():
                 raise
+            # reset
+            del search_kwargs['format']
             vo_results = vo_service.search(skycoord_center, **search_kwargs)
 
         if len(vo_results) == 0:
