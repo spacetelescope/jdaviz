@@ -1,6 +1,5 @@
 from astropy import units as u
 
-from glue_jupyter.utils import debounced
 from pyvo import registry
 from pyvo.dal.exceptions import DALFormatError
 from pyvo.utils.vocabularies import VocabularyError

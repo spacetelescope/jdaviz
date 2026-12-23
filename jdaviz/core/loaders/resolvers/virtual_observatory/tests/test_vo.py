@@ -6,7 +6,6 @@ import pytest
 import warnings
 
 from astropy.coordinates import SkyCoord
-from astropy.nddata import NDData
 from astropy.table import QTable, Table
 import astropy.units as u
 
@@ -17,7 +16,7 @@ from pyvo.utils.xml.exceptions import UnknownElementWarning
 from requests.exceptions import ConnectionError as RequestConnectionError
 
 import jdaviz as jd
-from jdaviz.configs.imviz.tests.utils import BaseDeconfiggedImage_WCS_WCS, create_example_gwcs
+from jdaviz.configs.imviz.tests.utils import BaseDeconfiggedImage_WCS_WCS
 
 
 class _FakeVOResults(list):
