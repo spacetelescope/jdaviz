@@ -86,7 +86,7 @@ class Markers(PluginTemplateMixin, ViewerSelectMixin, TableMixin):
             headers = ['spectral_axis', 'spectral_axis:unit',
                        'index', 'value', 'value:unit', 'viewer']
 
-        elif self.config in ('specviz2d'):
+        elif self.config == 'specviz2d':
             # TODO: add "index" if/when specviz2d supports plotting spectral_axis
             headers = ['spectral_axis', 'spectral_axis:unit',
                        'pixel_x', 'pixel_y', 'value', 'value:unit', 'viewer']
