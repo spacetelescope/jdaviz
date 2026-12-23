@@ -743,6 +743,7 @@ class SpectralExtraction3D(PluginTemplateMixin, ApertureSubsetSelectMixin,
         # per https://jwst-docs.stsci.edu/jwst-near-infrared-camera/nircam-performance/nircam-absolute-flux-calibration-and-zeropoints # noqa
         pix_scale_factor = self.cube.meta.get('PIXAR_SR', 1.0)
         spec.meta['_pixel_scale_factor'] = pix_scale_factor
+        spec.meta['extracted_from'] = self.dataset.selected
 
         # stuff for exporting to file
         self.extracted_spec = spec
@@ -802,6 +803,7 @@ class SpectralExtraction3D(PluginTemplateMixin, ApertureSubsetSelectMixin,
         if add_data:
             if bg_spec is None:
                 raise ValueError(f"Background is set to {self.background.selected}")
+            bg_spec.meta['extracted_from'] = self.dataset.selected
             self.bg_spec_add_results.add_results_from_plugin(bg_spec, format='1D Spectrum',
                                                              replace=False)
 
