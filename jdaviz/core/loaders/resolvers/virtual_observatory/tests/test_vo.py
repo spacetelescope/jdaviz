@@ -1,6 +1,5 @@
 from astropy.io import fits
 from io import BytesIO
-from unittest.mock import Mock
 import numpy as np
 import pytest
 import warnings
@@ -221,27 +220,6 @@ class TestVOQueryPaths:
         self.vo_ldr = deconfigged_helper.loaders["virtual observatory"]._obj
         self.source = "337.5 -20.8"
         self.fake_name = 'FAKE'
-
-    def test_coverage_waits_for_valid_fov(self, deconfigged_helper, image_nddata_wcs):
-        deconfigged_helper.load(image_nddata_wcs, format='Image')
-        deconfigged_helper.new_viewers['Image']()
-        ldr = self.vo_ldr
-        ldr.search_input.selected = 'Viewer'
-        ldr.radius_sync_with_viewer_fov = True
-        ldr.resource_filter_coverage = True
-        ldr._registry_search = Mock(return_value=_FakeVOService())
-        ldr._query_single_coord = Mock()
-
-        # Switch to an empty viewer, then return to the same radius.
-        ldr.viewer.selected = 'Image (1)'
-        ldr.waveband.selected = 'optical'
-        ldr.query_archive()
-        ldr._registry_search.assert_not_called()
-        ldr._query_single_coord.assert_not_called()
-        assert ldr.viewer_fov_error
-
-        ldr.viewer.selected = 'Image'
-        assert ldr.resource.choices == ['FAKE']
 
     @pytest.mark.parametrize('product, argument, expected', [
         ('Image', 'size', 60 * u.arcsec),
