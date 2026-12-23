@@ -1,10 +1,12 @@
 from astropy.io import fits
 from io import BytesIO
+from unittest.mock import Mock
 import numpy as np
 import pytest
 import warnings
 
 from astropy.coordinates import SkyCoord
+from astropy.nddata import NDData
 from astropy.table import QTable, Table
 import astropy.units as u
 
@@ -15,7 +17,7 @@ from pyvo.utils.xml.exceptions import UnknownElementWarning
 from requests.exceptions import ConnectionError as RequestConnectionError
 
 import jdaviz as jd
-from jdaviz.configs.imviz.tests.utils import BaseDeconfiggedImage_WCS_WCS
+from jdaviz.configs.imviz.tests.utils import BaseDeconfiggedImage_WCS_WCS, create_example_gwcs
 
 
 class _FakeVOResults(list):
@@ -170,19 +172,15 @@ def test_link_type_autocoord(imviz_helper):
     # Use Viewer mode so that link-type changes trigger auto-centering
     vo_ldr.search_input.selected = "Viewer"
     vo_ldr.viewer.selected = "imviz-0"
-    vo_ldr.center_on_data()
+    # when aligned by pixels, the center comes from the WCS of the top visible layer (has_wcs_2)
     ra_str, dec_str = vo_ldr.source.split()
-    np.testing.assert_allclose(float(ra_str), 284.2101962057667)
-    np.testing.assert_allclose(float(dec_str), 32.23616603681311)
+    np.testing.assert_allclose(float(ra_str), 137.50586745)
+    np.testing.assert_allclose(float(dec_str), -20.81958246)
 
     imviz_helper.plugins["Orientation"].align_by = "WCS"
 
-    ra_str, dec_str = vo_ldr.source.split()
-
-    # Large absolute tolerances due to WCS center coordinate bug (see issue 3225)
-    # Truth values may need to be reevaluated
-    np.testing.assert_allclose(float(ra_str), 239.18585, atol=30)
-    np.testing.assert_allclose(float(dec_str), -9.905948925234416, atol=30)
+    expected = vo_ldr.viewer.selected_obj._get_center_skycoord()
+    assert SkyCoord(vo_ldr.source, unit='deg').separation(expected) < 1 * u.mas
 
 
 def test_vo_catalog_query_routes_to_query_catalog(deconfigged_helper):
@@ -224,6 +222,42 @@ class TestVOQueryPaths:
         self.vo_ldr = deconfigged_helper.loaders["virtual observatory"]._obj
         self.source = "337.5 -20.8"
         self.fake_name = 'FAKE'
+
+    def test_coverage_waits_for_valid_fov(self, deconfigged_helper, image_nddata_wcs):
+        deconfigged_helper.load(image_nddata_wcs, format='Image')
+        deconfigged_helper.new_viewers['Image']()
+        ldr = self.vo_ldr
+        ldr.search_input.selected = 'Viewer'
+        ldr.radius_sync_with_viewer_fov = True
+        ldr.resource_filter_coverage = True
+        ldr._registry_search = Mock(return_value=_FakeVOService())
+        ldr._query_single_coord = Mock()
+
+        # Switch to an empty viewer, then return to the same radius.
+        ldr.viewer.selected = 'Image (1)'
+        ldr.waveband.selected = 'optical'
+        ldr.query_archive()
+        ldr._registry_search.assert_not_called()
+        ldr._query_single_coord.assert_not_called()
+        assert ldr.viewer_fov_error
+
+        ldr.viewer.selected = 'Image'
+        assert ldr.resource.choices == ['FAKE']
+
+    @pytest.mark.parametrize('product, argument, expected', [
+        ('Image', 'size', 60 * u.arcsec),
+        ('Spectrum', 'diameter', 60 * u.arcsec),
+        ('Catalog', 'radius', 30 * u.arcsec),
+    ])
+    def test_query_region_size(self, product, argument, expected):
+        ldr = self.vo_ldr
+        ldr.producttype.selected = product
+        ldr.radius = 30
+        ldr.radius_unit.selected = 'arcsec'
+        service = _FakeVOService()
+        ldr._full_registry_results = service
+        ldr._query_single_coord(SkyCoord(self.source, unit='deg'))
+        assert service.calls[0][argument] == expected
 
     @pytest.mark.parametrize("error, expected_msg", [
         (DALFormatError(cause=RequestConnectionError("no route to host"),
