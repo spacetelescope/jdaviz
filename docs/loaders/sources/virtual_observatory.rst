@@ -57,7 +57,7 @@ set ``ldr.radius_sync_with_viewer_fov = True`` to use the angular distance from
 the viewer center to its farthest valid corner as the search radius. Turn off
 sync before setting ``ldr.radius`` manually.
 
-In ``Catalog`` mode the selected VO resource is queried once for every row of a
+In ``Catalog`` mode, the selected VO resource is queried once for every row of a
 loaded source catalog. The results are stacked with a ``source_index`` column
 identifying the originating source. Use ``ldr.catalog`` to pick the catalog and
 ``ldr.catalog_subset`` to restrict the query to a subset of rows. Coordinates can
