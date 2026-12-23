@@ -1326,7 +1326,7 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
         return self._output
 
     def _on_viewer_removed(self, msg):
-        # subscription to ViewerRemovedMessage inherited from TemplateMixin
+        # override subscription to ViewerRemovedMessage inherited from TemplateMixin
         super()._on_viewer_removed(msg)
         self.search_input._update_items()
 
@@ -1461,7 +1461,7 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
         if viewer is None:
             return
 
-        # A new layer can describe a different sky position even at the same pixel limits.
+        # a new layer can describe a different sky position even at the same pixel limits
         data_changed = get_viewer_fov_data(viewer) is not self._viewer_fov_data
         if not data_changed and viewer.get_limits() == self._last_viewer_limits:
             return
@@ -1476,7 +1476,7 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
     @observe("search_input_selected")
     def _refresh_from_viewer(self, _=None, *, recenter=True):
         """Update the live FOV, optionally following the viewer center and radius independently."""
-        # Reset cached viewer FOV data when switching away from Viewer mode
+        # reset cached viewer FOV data when switching away from Viewer mode
         if self.search_input_selected != 'Viewer':
             self._viewer_fov_data = self._viewer_fov_radius = self._last_viewer_limits = None
             self.viewer_fov_error = ""
@@ -1485,13 +1485,13 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
 
         viewer = self.viewer.selected_obj
         if viewer is not None:
-            # Update cached viewer FOV data and viewer limits
+            # update cached viewer FOV data and viewer limits
             self._viewer_fov_data = get_viewer_fov_data(viewer)
             self._last_viewer_limits = viewer.get_limits()
-            # Update the viewer radius and grab the center for re-centering if desired
+            # update the viewer radius and grab the center for re-centering if desired
             center, self._viewer_fov_radius = get_viewer_center_and_radius(viewer)
         else:
-            # Reset cached viewer FOV data when no viewer is selected
+            # reset cached viewer FOV data when no viewer is selected
             self._viewer_fov_data = self._last_viewer_limits = None
             center = self._viewer_fov_radius = None
 
