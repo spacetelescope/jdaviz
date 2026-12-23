@@ -44,7 +44,8 @@ from jdaviz.core.user_api import LoaderUserApi
 from jdaviz.core.tools import ICON_DIR
 from jdaviz.utils import (download_uri_to_path, find_closest_polygon_mark,
                           find_polygon_mark_with_skewer, get_spatial_wcs,
-                          layer_is_image_data, COORD_WORDS_TO_EXCLUDE, COORD_PATTERNS)
+                          layer_is_image_data, COORD_WORDS_TO_EXCLUDE, COORD_PATTERNS,
+                          unit_safe_table_read)
 from glue.core.message import (DataCollectionAddMessage, DataCollectionDeleteMessage,
                                SubsetCreateMessage, SubsetDeleteMessage)
 
@@ -529,19 +530,22 @@ class BaseResolver(PluginTemplateMixin, CustomToolbarToggleMixin, FootprintDispl
             try:
                 with warnings.catch_warnings():
                     warnings.filterwarnings("ignore",
-                                            message="hdu= was not specified but multiple tables are present, reading in first available table")  # noqa: E501
+                                            message="hdu= was not specified but multiple tables "
+                                            "are present, reading in first available table")  # noqa: E501
                     read_kwargs = {'hdu': hdu} if hdu is not None else {}
                     try:
-                        parsed_input = astropyTable.read(parsed_input, **read_kwargs)
+                        parsed_input = unit_safe_table_read(parsed_input, table_class=astropyTable,
+                                                            **read_kwargs)
                     except Exception:  # nosec
                         # Fall back with comment='#' for formats like MAST search
                         # exports that have '#'-prefixed comment lines at the top
-                        parsed_input = astropyTable.read(parsed_input, comment='#',
-                                                         **read_kwargs)
+                        parsed_input = unit_safe_table_read(parsed_input, table_class=astropyTable,
+                                                            comment='#', **read_kwargs)
             except Exception:  # nosec
                 return None
-        if isinstance(parsed_input, astropyTable):
+
             return parsed_input
+
         return None
 
     def _parsed_input_to_observation_table(self, parsed_input_table):
