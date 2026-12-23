@@ -14,6 +14,8 @@ API Changes
 - `get_regions` now uses global display units by default. If this is not desired,
   `use_display_units` can be set to `False`. [#4577]
 
+- The viewer area is now rendered by Jdaviz's own viewer layout component instead of Golden Layout. [#4460]
+
 Mosviz
 ^^^^^^
 
@@ -32,6 +34,10 @@ Other Changes and Additions
 
 Bug Fixes
 ---------
+
+- Clear the viewer toolbar highlight when the active subset is deleted. [#4621]
+
+- Fix data-layer hover effect in viewer data-menus. [#4617]
 
 Mosviz
 ^^^^^^

@@ -43,7 +43,7 @@ from jdaviz.core.registries import (loader_resolver_registry,
 from jdaviz.core.user_api import LoaderUserApi
 from jdaviz.core.tools import ICON_DIR
 from jdaviz.utils import (download_uri_to_path, find_closest_polygon_mark,
-                          find_polygon_mark_with_skewer, _get_celestial_wcs,
+                          find_polygon_mark_with_skewer, get_spatial_wcs,
                           layer_is_image_data, COORD_WORDS_TO_EXCLUDE, COORD_PATTERNS)
 from glue.core.message import (DataCollectionAddMessage, DataCollectionDeleteMessage,
                                SubsetCreateMessage, SubsetDeleteMessage)
@@ -1501,7 +1501,7 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
         helper = self._app._jdaviz_helper
 
         if viewer.state.reference_data.ndim == 3:
-            coords = _get_celestial_wcs(viewer.state.reference_data.coords)
+            coords = get_spatial_wcs(viewer.state.reference_data.coords)
             skycoord_center = coords.pixel_to_world(
                 viewer.state.zoom_center_x, viewer.state.zoom_center_y
             )
