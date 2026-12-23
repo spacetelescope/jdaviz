@@ -45,3 +45,13 @@ def test_spectrum2d_transposed_input_data(deconfigged_helper, transposed_mos_spe
     # Confirm it's not duplicated
     assert sum(expected_msg in msg['text']
                for msg in deconfigged_helper.plugins['Logger'].history) == 1
+
+
+def test_auto_extract_in_batch_load(deconfigged_helper, spectrum2d):
+    helper = deconfigged_helper
+    with helper.batch_load():
+        helper.load(spectrum2d, format='2D Spectrum', data_label='batch-spectrum')
+        assert 'batch-spectrum (auto-ext)' in helper._app.data_collection
+    assert 'batch-spectrum (auto-ext)' in helper._app.data_collection
+    assert ('batch-spectrum (auto-ext)' in
+            helper.viewers['1D Spectrum'].data_menu.data_labels_visible)

@@ -533,6 +533,15 @@ class SpectralExtraction2D(PluginTemplateMixin):
         # all other settings remain at their plugin defaults
         plg._clear_default_inputs()
 
+        if dataset is not None:
+            # Remove restriction that the dataset must be in a 2d spectrum viewer
+            # but to prevent the options from expanding to all data, restrict to just
+            # the requested dataset first.
+            # This allows auto-extraction without loading into a viewer (ie in the MOS case)
+            for component in (plg.trace_dataset, plg.bg_dataset, plg.ext_dataset):
+                component.add_filter(lambda data: data.label == dataset)
+                component.remove_filter('layer_in_spectrum_2d_viewer')
+
         plg.selected = self.selected if dataset is None else dataset
         plg.trace_dataset.selected = self.trace_dataset.selected if dataset is None else dataset
         plg.bg_dataset.selected = self.bg_dataset.selected if dataset is None else dataset
