@@ -606,10 +606,7 @@ def test_resolver_table_as_query_astroquery(deconfigged_helper, tmp_path):
     jwst = MastMissions(mission='JWST')
 
     datasets = jwst.query_region(coords,
-                                 radius=3,
-                                 select_cols=["sci_stop_time", "sci_targname",
-                                              "sci_start_time", "sci_status"],
-                                 sort_by=['sci_targname'])
+                                 radius=3)
 
     ldr.object = datasets
     assert ldr._obj.parsed_input_is_query is True
