@@ -43,7 +43,7 @@ from jdaviz.core.registries import (loader_resolver_registry,
 from jdaviz.core.user_api import LoaderUserApi
 from jdaviz.core.tools import ICON_DIR
 from jdaviz.utils import (download_uri_to_path, find_closest_polygon_mark,
-                          find_polygon_mark_with_skewer, _get_celestial_wcs,
+                          find_polygon_mark_with_skewer, get_spatial_wcs,
                           layer_is_image_data, COORD_WORDS_TO_EXCLUDE, COORD_PATTERNS,
                           unit_safe_table_read)
 from glue.core.message import (DataCollectionAddMessage, DataCollectionDeleteMessage,

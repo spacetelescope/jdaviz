@@ -55,10 +55,12 @@ from jdaviz.core.registries import (tool_registry, tray_registry,
 from jdaviz.core.tools import ICON_DIR
 from jdaviz.utils import (SnackbarQueue, alpha_index, alpha_index_to_int, data_has_valid_wcs,
                           layer_is_table_data, layer_is_2d_spectrum, MultiMaskSubsetState,
-                          _wcs_only_label, _get_celestial_wcs)
+                          _wcs_only_label, get_spatial_wcs)
 from jdaviz.core.custom_units_and_equivs import (SPEC_PHOTON_FLUX_DENSITY_UNITS,
                                                  enable_spaxel_unit,
                                                  enable_variance_unit)
+from jdaviz.core.viewer_layout import (ViewerLayoutError, add_viewer, remove_viewer,
+                                       rename_viewer, validate_and_normalize)
 from jdaviz.core.unit_conversion_utils import (is_unit_per_solid_angle,
                                                all_flux_unit_conversion_equivs,
                                                combine_flux_and_angle_units,

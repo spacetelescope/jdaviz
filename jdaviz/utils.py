@@ -785,6 +785,7 @@ class MultiMaskSubsetState(SubsetState):
         masks = {key: context.object(value) for key, value in rec['masks'].items()}
         return cls(masks=masks)
 
+
 def unit_safe_table_read(*args, table_class=Table, **kwargs):
     """
     Read Astropy Table while handling unrecognized FITS unit strings.
