@@ -1,7 +1,11 @@
 import astropy.units as u
 import numpy as np
 from astropy.table import QTable
+from glue_jupyter.bqplot.common.line_layers import BqplotVerticalLineLayerArtist
 from numpy.testing import assert_allclose
+
+from jdaviz.core.events import NewViewerMessage
+from jdaviz.configs.specviz.plugins.viewers import Spectrum1DViewer
 
 
 def test_spectral_lines_relevancy(deconfigged_helper, spectrum1d, image_nddata_wcs):
@@ -131,11 +135,10 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
     assert_allclose(component_lines_field('rest'), rest_wav)
     assert_allclose(component_lines_field('obs'), rest_wav)
     assert component_lines_field('show') == [True, True]
-
     # a new component gets its own column, initially unshifted (z=0)
     plugin.component.add_choice('second')
     assert plugin.component_selected == 'second'
-    assert plugin.component_redshift == 0
+    assert plugin.redshift == 0
     assert_allclose(col('second'), rest_wav)
     assert_allclose(component_lines_field('obs'), rest_wav)
 
@@ -144,11 +147,51 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
 
     # adjusting the redshift updates only the selected component's column
     # and its entries in component_lines
-    plugin.component_redshift = 0.1
+    plugin.redshift = 0.1
     assert_allclose(col('second'), rest_wav * 1.1)
     assert_allclose(col('default'), rest_wav)
     assert_allclose(component_lines_field('obs'), rest_wav * 1.1)
     assert_allclose(component_lines_field('rest'), rest_wav)
+
+    # The slider offsets the selected component's current redshift; releasing
+    # it rebases the slider without changing the selected value.
+    assert_allclose(plugin.redshift_slider_half_range, 0.1)
+    plugin.redshift_slider = 0.05
+    assert_allclose(plugin.redshift, 0.15)
+    assert_allclose(col('second'), rest_wav * 1.15)
+    plugin.vue_slider_reset()
+    assert plugin.redshift_slider == 0
+    assert_allclose(plugin.redshift, 0.15)
+    assert_allclose(plugin.redshift_slider_half_range, 0.1)
+
+    # Numeric edits reset the slider offset and become its new baseline.
+    plugin.redshift = 0.2
+    assert plugin.redshift_slider == 0
+    plugin.redshift_slider = -0.02
+    assert_allclose(plugin.redshift, 0.18)
+    assert_allclose(col('second'), rest_wav * 1.18)
+
+    # Selecting another component resets the slider around that component's z.
+    plugin.component_selected = 'default'
+    assert plugin.redshift_slider == 0
+    assert plugin.redshift == 0
+    plugin.redshift_slider = -0.02
+    assert_allclose(plugin.redshift, -0.02)
+    assert_allclose(col('default'), rest_wav * 0.98)
+    plugin.vue_slider_reset()
+    plugin.redshift = -0.04
+    assert_allclose(col('default'), rest_wav * 0.96)
+    plugin.redshift = 0
+    plugin.redshift_slider = 0.03
+    assert_allclose(plugin.redshift, 0.03)
+    assert_allclose(col('default'), rest_wav * 1.03)
+    plugin.component_selected = 'second'
+    assert plugin.redshift_slider == 0
+    assert_allclose(plugin.redshift, 0.18)
+    plugin.component_selected = 'default'
+    plugin.redshift = 0
+    plugin.component_selected = 'second'
+    plugin.redshift = 0.1
 
     # toggling visibility only affects the current component's display state
     plugin.vue_toggle_line_visibility(0)
@@ -169,7 +212,7 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
     assert plugin._get_data_component_id(line_data, 'observed wavelength:second') is None
     assert_allclose(col('renamed'), rest_wav * 1.1)
     assert plugin.component_selected == 'renamed'
-    assert plugin.component_redshift == 0.1
+    assert plugin.redshift == 0.1
 
     # the plugin-managed component column should also reflect the rename
     assert 'observed wavelength:renamed' in line_data.meta['_jdaviz_plugin_component_column']
@@ -185,7 +228,7 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
     plugin.component.remove_choice('renamed')
     assert plugin._get_data_component_id(line_data, 'observed wavelength:renamed') is None
     assert plugin.component_selected == 'default'
-    assert plugin.component_redshift == 0
+    assert plugin.redshift == 0
     assert_allclose(col('default'), rest_wav)
 
     # the plugin-managed component column should no longer include the removed component
@@ -194,3 +237,130 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
     # component_lines reflects the fallback to 'default', unshifted and visible
     assert_allclose(component_lines_field('obs'), rest_wav)
     assert component_lines_field('show') == [True, True]
+
+
+def test_spectral_lines_slider_range_uses_widest_visible_viewer(deconfigged_helper, spectrum1d):
+    deconfigged_helper._app.state.dev_spectral_lines = True
+    deconfigged_helper.load(spectrum1d, format='1D Spectrum', data_label='my_spec')
+    app = deconfigged_helper._app
+    plugin = app.get_tray_item_from_name('g-spectral-lines')
+
+    loader = deconfigged_helper.loaders['object']
+    loader.object = QTable({'wavelength': [6562.8, 7000] * u.AA})
+    loader.format = 'Spectral Lines'
+    importer = loader.importer
+    importer.data_label = 'lines'
+    importer.viewer.create_new = ''
+    importer()
+
+    source = app.data_collection['lines']
+    component_data = next(iter(source._spectral_line_component_data.values()))
+    first_viewer = app.get_viewer('1D Spectrum')
+    second_viewer = app._on_new_viewer(
+        NewViewerMessage(Spectrum1DViewer, None, sender=app), name='second spectrum')
+    first_viewer.data_menu.add_data(component_data.label)
+    second_viewer.data_menu.add_data(component_data.label)
+
+    first_viewer.state.x_min, first_viewer.state.x_max = 6600, 6700
+    second_viewer.state.x_min, second_viewer.state.x_max = 6500, 6800
+    first_half_range = abs(6700 - 6600) / abs((6700 + 6600) / 2)
+    second_half_range = abs(6800 - 6500) / abs((6800 + 6500) / 2)
+    assert_allclose(plugin.redshift_slider_half_range, round(second_half_range, 2))
+
+    second_viewer.data_menu.set_layer_visibility(component_data.label, False)
+    assert_allclose(plugin.redshift_slider_half_range, round(first_half_range, 2))
+
+    first_viewer.data_menu.set_layer_visibility(component_data.label, False)
+    assert plugin.redshift_slider_half_range == 0.1
+
+
+def test_spectral_lines_workflow(deconfigged_helper, spectrum1d):
+    deconfigged_helper._app.state.dev_spectral_lines = True
+    deconfigged_helper.load(spectrum1d, format='1D Spectrum', data_label='my_spec')
+    viewer = deconfigged_helper._app.get_viewer('1D Spectrum')
+    original_marks = list(viewer.figure.marks)
+
+    rest_wav = np.array([6500., 7000., 7500.])
+    ldr = deconfigged_helper.loaders['object']
+    ldr.object = QTable({'wavelength': rest_wav * u.AA})
+    ldr.format = 'Spectral Lines'
+    importer = ldr.importer
+    importer.data_label = 'lines'
+    importer.viewer.create_new = 'Spectral Line Table'
+    importer()
+
+    table_menu = deconfigged_helper.viewers['Spectral Line Table'].data_menu
+    assert table_menu.data_labels_loaded == ['lines']
+    assert not any(isinstance(layer, BqplotVerticalLineLayerArtist) for layer in viewer.layers)
+    assert list(viewer.figure.marks) == original_marks
+
+    menu = deconfigged_helper.viewers['1D Spectrum'].data_menu
+    plugin = deconfigged_helper._app.get_tray_item_from_name('g-spectral-lines')
+    plugin.component.add_choice('second')
+    plugin.component_selected = 'default'
+    assert {'lines [default]', 'lines [second]'} <= set(menu.data_labels_unloaded)
+    assert 'lines' not in menu.data_labels_unloaded
+    menu.add_data('lines [default]')
+    menu.add_data('lines [second]')
+    artists = {layer.layer.label: layer for layer in viewer.layers
+               if isinstance(layer, BqplotVerticalLineLayerArtist)}
+    assert set(artists) == {'lines [default]', 'lines [second]'}
+    artist = artists['lines [default]']
+    mark = artist.line_mark
+    assert mark in viewer.figure.marks
+    assert mark.visible
+    x = np.asarray(mark.x)
+    assert_allclose(x[np.isfinite(x)], np.repeat(rest_wav, 2))
+    default_layer_item = next(item for item in menu._obj.layer_items
+                              if item['label'] == 'lines [default]')
+    assert default_layer_item['renameable'] is False
+
+    menu.set_layer_visibility('lines [default]', False)
+    assert not mark.visible
+    menu.set_layer_visibility('lines [default]', True)
+    assert mark.visible
+
+    assert table_menu.data_labels_loaded == ['lines']
+    assert {'lines [default]', 'lines [second]'} <= set(menu.data_labels_loaded)
+    assert 'lines' not in menu.data_labels_loaded
+    assert 'lines' not in menu.data_labels_unloaded
+    with np.testing.assert_raises(ValueError):
+        menu.add_data('lines')
+    assert len([layer for layer in viewer.layers
+                if isinstance(layer, BqplotVerticalLineLayerArtist)]) == 2
+
+    menu.layer.selected = ['lines [default]']
+    assert menu._obj.delete_enabled
+    assert menu._obj.delete_app_enabled
+    with np.testing.assert_raises_regex(ValueError, 'cannot be renamed'):
+        menu.rename('lines [default]', 'renamed default')
+
+    plugin.redshift = 0.05
+    assert mark in viewer.figure.marks
+    assert mark.visible
+    x = np.asarray(mark.x)
+    assert_allclose(x[np.isfinite(x)], np.repeat(rest_wav * 1.05, 2))
+    assert_allclose(artists['lines [second]'].line_mark.x[
+        np.isfinite(artists['lines [second]'].line_mark.x)], np.repeat(rest_wav, 2))
+
+    default_data = artists['lines [default]'].layer
+    second_data = artists['lines [second]'].layer
+    line_table_data = deconfigged_helper._app.data_collection['lines']
+    menu.remove_from_app()
+    assert line_table_data in deconfigged_helper._app.data_collection
+    assert ('observed wavelength:default' not in
+            line_table_data.meta['_jdaviz_plugin_component_column'])
+    assert default_data not in deconfigged_helper._app.data_collection
+    assert second_data in deconfigged_helper._app.data_collection
+    assert not any(layer.layer is default_data for layer in viewer.layers)
+    assert any(layer.layer is second_data for layer in viewer.layers)
+    assert table_menu.data_labels_loaded == ['lines']
+
+    menu.layer.selected = ['lines [second]']
+    menu.remove_from_viewer()
+    assert second_data in deconfigged_helper._app.data_collection
+    assert not any(layer.layer is second_data for layer in viewer.layers)
+    plugin.remove_component('second')
+    assert second_data not in deconfigged_helper._app.data_collection
+    assert 'observed wavelength:second' not in line_table_data.meta[
+        '_jdaviz_plugin_component_column']

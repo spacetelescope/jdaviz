@@ -723,6 +723,9 @@ class DataMenu(TemplateMixin, LayerSelectMixin, DatasetSelectMixin):
             The new label to assign to the data item.
         -----------
         """
+        if self._is_spectral_line_component(old_label):
+            raise ValueError("Spectral-line component layers cannot be renamed")
+
         # Check if this is a subset by looking in subset_groups
         is_subset = any(sg.label == old_label for sg in self._app.data_collection.subset_groups)
 
@@ -730,6 +733,12 @@ class DataMenu(TemplateMixin, LayerSelectMixin, DatasetSelectMixin):
             self._app._rename_subset(old_label, new_label)
         else:
             self._app.rename_data(old_label, new_label)
+
+    def _is_spectral_line_component(self, label):
+        if label not in self._app.data_collection.labels:
+            return False
+        return (self._app.data_collection[label].meta.get('_importer') ==
+                'SpectralLinesComponent')
 
     def _reset_rename_error_messages(self, old_label):
         """
@@ -1000,14 +1009,25 @@ class DataMenu(TemplateMixin, LayerSelectMixin, DatasetSelectMixin):
         Remove the selected layers from the entire app and all viewers.
         """
         # future improvement: allow overriding layer.selected via *args, with pre-validation
-        for layer in (self.layer.selected if isinstance(self.layer.selected,
-                                                        (list, tuple)) else [self.layer.selected]):
+        removed_components = set()
+        selected_layers = (self.layer.selected if isinstance(self.layer.selected, (list, tuple))
+                           else [self.layer.selected])
+        for layer in selected_layers:
             if layer in self.existing_subset_labels:
                 for sg in self._app.data_collection.subset_groups:
                     if sg.label == layer:
                         self._app.data_collection.remove_subset_group(sg)
                         self.layer._update_items()
                         break
+            elif self._is_spectral_line_component(layer):
+                component = self._app.data_collection[layer].meta.get(
+                    '_spectral_line_component')
+                if component is None:
+                    raise ValueError(f"Cannot determine the spectral-line component for '{layer}'")
+                if component in removed_components:
+                    continue
+                self._app.get_tray_item_from_name('g-spectral-lines').remove_component(component)
+                removed_components.add(component)
             else:
                 self._app.data_item_remove(layer)
 

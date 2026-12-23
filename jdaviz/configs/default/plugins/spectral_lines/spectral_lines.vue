@@ -27,27 +27,44 @@
       v-model:selected="component_selected"
       label="Component"
       api_hint="plg.component ="
-      api_hint_add="plg.component.add_choice"
-      api_hint_rename="plg.component.rename_choice"
-      api_hint_remove="plg.component.remove_choice"
+      api_hint_add="plg.add_component"
+      api_hint_rename="plg.rename_component"
+      api_hint_remove="plg.remove_component"
       :api_hints_enabled="api_hints_enabled"
       hint="Current selected kinematic component. Select or create new to modify."
     ></plugin-editable-select>
 
     <j-plugin-section-header>Set Component Redshift</j-plugin-section-header>
 
-    <v-row>
+    <j-flex-row>
       <v-text-field
         variant="underlined"
-        v-model.number="component_redshift"
+        v-model.number="redshift"
         type="number"
         step="0.0001"
-        min="0"
         label="Redshift"
         hint="Redshift for all lines in the currently selected component."
         persistent-hint
       ></v-text-field>
-    </v-row>
+    </j-flex-row>
+
+    <j-flex-row class="row-min-bottom-padding vuetify2">
+      <v-slider
+        :model-value="redshift_slider"
+        @update:modelValue="throttledRedshiftSlider"
+        @end="slider_reset"
+        class="align-center"
+        :min="-redshift_slider_half_range"
+        :max="redshift_slider_half_range"
+        :step="redshift_slider_step"
+        hide-details
+      ></v-slider>
+    </j-flex-row>
+    <j-flex-row style="margin-top: -24px; margin-bottom: 12px">
+      <span class="text--secondary" style="max-width: 30%; white-space: nowrap;">{{ (-redshift_slider_half_range).toFixed(3) }}</span>
+      <v-spacer/>
+      <span class="text--secondary" style="max-width: 30%; white-space: nowrap;">+{{ redshift_slider_half_range.toFixed(3) }}</span>
+    </j-flex-row>
 
     <div v-if="component_lines.length">
       <j-plugin-section-header>Lines in Component</j-plugin-section-header>
@@ -101,3 +118,12 @@
 
   </j-tray-plugin>
 </template>
+
+<script>
+export default {
+  created() {
+    this.throttledRedshiftSlider = _.throttle(
+      (value) => { this.redshift_slider = value }, 100)
+  }
+}
+</script>
