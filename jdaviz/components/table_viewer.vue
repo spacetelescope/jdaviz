@@ -4,54 +4,56 @@
     :style="scrollable && height != null && `height: ${height}`"
   >
     <!-- Cell display/edit bar (always visible) -->
-    <div class="glue-edit-bar elevation-1">
-      <div class="edit-bar-cell-ref">
-        <v-icon small class="mr-1">{{ selectedCell ? (selectedCell.editable ? 'mdi-table-edit' : 'mdi-table-eye') : 'mdi-table' }}</v-icon>
-        <span class="edit-bar-label">{{ selectedCell ? selectedCell.column + ' [' + selectedCell.row + ']' : 'Click a cell to view' }}</span>
-      </div>
-      <div class="edit-bar-input-container" v-if="selectedCell && selectedCell.editable">
-        <v-text-field
-          ref="editInput"
-          v-model="editValue"
-          class="edit-bar-input"
-          dense
-          hide-details
-          single-line
-          outlined
-          :readonly="!selectedCell || !selectedCell.editable"
-          :placeholder="selectedCell ? '' : 'Select a cell...'"
-          @keyup.enter="commitEdit"
-          @keyup.escape="cancelEdit"
-        ></v-text-field>
-      </div>
-      <div class="edit-bar-readonly-container" v-else>
-        <span>
-          {{ selectedCell ? editValue : '' }}
-        </span>
-      </div>
+    <teleport :to="editBarTarget || 'body'" :disabled="!editBarTarget">
+      <div class="glue-edit-bar elevation-1">
+        <div class="edit-bar-cell-ref">
+          <v-icon small class="mr-1">{{ selectedCell ? (selectedCell.editable ? 'mdi-table-edit' : 'mdi-table-eye') : 'mdi-table' }}</v-icon>
+          <span class="edit-bar-label">{{ selectedCell ? selectedCell.column + ' [' + selectedCell.row + ']' : 'Click a cell to view' }}</span>
+        </div>
+        <div class="edit-bar-input-container" v-if="selectedCell && selectedCell.editable">
+          <v-text-field
+            ref="editInput"
+            v-model="editValue"
+            class="edit-bar-input"
+            dense
+            hide-details
+            single-line
+            outlined
+            :readonly="!selectedCell || !selectedCell.editable"
+            :placeholder="selectedCell ? '' : 'Select a cell...'"
+            @keyup.enter="commitEdit"
+            @keyup.escape="cancelEdit"
+          ></v-text-field>
+        </div>
+        <div class="edit-bar-readonly-container" v-else>
+          <span>
+            {{ selectedCell ? editValue : '' }}
+          </span>
+        </div>
 
-      <div class="edit-bar-actions" v-if="selectedCell && selectedCell.editable">
-        <v-btn
-          icon
-          small
-          class="edit-bar-action edit-bar-action--cancel"
-          @click="cancelEdit"
-          title="Cancel (Escape)"
-        >
-          <v-icon small>mdi-close</v-icon>
-        </v-btn>
-        <v-btn
-          icon
-          small
-          class="edit-bar-action edit-bar-action--confirm"
-          @click="commitEdit"
-          title="Confirm and move to next row (Enter)"
-        >
-          <v-icon small>mdi-check</v-icon>
-        </v-btn>
+        <div class="edit-bar-actions" v-if="selectedCell && selectedCell.editable">
+          <v-btn
+            icon
+            small
+            class="edit-bar-action edit-bar-action--cancel"
+            @click="cancelEdit"
+            title="Cancel (Escape)"
+          >
+            <v-icon small>mdi-close</v-icon>
+          </v-btn>
+          <v-btn
+            icon
+            small
+            class="edit-bar-action edit-bar-action--confirm"
+            @click="commitEdit"
+            title="Confirm and move to next row (Enter)"
+          >
+            <v-icon small>mdi-check</v-icon>
+          </v-btn>
 
+        </div>
       </div>
-    </div>
+    </teleport>
 
     <v-slide-x-transition appear>
       <v-data-table-server
@@ -146,12 +148,33 @@ module.exports = {
   data: function() {
     return {
       selectedCell: null,  // { row: number, column: string, editable: boolean }
+      editBarTarget: null,
       editValue: '',
       hoverHeader: null,    // column value currently being hovered
       editingHeader: null,  // column value currently in rename/remove mode
       headerMode: null,     // 'rename' | 'remove' | null
       headerEditValue: ''   // live text in the rename input
     };
+  },
+  mounted() {
+    const findTarget = () => {
+      if (!this.$el.isConnected) return;
+      const viewer = this.$el.closest('.jdaviz-viewer-window');
+      this.editBarTarget = viewer ? viewer.querySelector('.jdaviz-table-edit-bar-target') : null;
+      if (this._editBarObserver) {
+        this._editBarObserver.disconnect();
+        this._editBarObserver = null;
+      }
+    };
+    if (this.$el.isConnected) {
+      findTarget();
+    } else {
+      this._editBarObserver = new MutationObserver(findTarget);
+      this._editBarObserver.observe(document.documentElement, { childList: true, subtree: true });
+    }
+  },
+  beforeUnmount() {
+    if (this._editBarObserver) this._editBarObserver.disconnect();
   },
   computed: {
     tableSortBy() {
@@ -291,6 +314,26 @@ module.exports = {
   color: white;
 }
 
+.jdaviz-table-edit-bar-target .glue-edit-bar {
+  box-sizing: border-box;
+  height: 42px;
+  margin-right: 0;
+  min-width: 0;
+}
+
+.jdaviz-table-edit-bar-target .edit-bar-cell-ref {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+}
+
+.jdaviz-table-edit-bar-target .edit-bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .edit-bar-cell-ref {
   display: flex;
   align-items: center;
@@ -314,6 +357,14 @@ module.exports = {
 
 .edit-bar-input-container {
   flex: 1;
+  min-width: 0;
+}
+
+.edit-bar-readonly-container {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .edit-bar-input {

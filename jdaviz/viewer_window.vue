@@ -40,7 +40,7 @@
             <j-layer-viewer-icon :icon="coords_info_has_data ? coords_info_icon : coords_info_dataset_icon" color="white" :icon_size="20" :prevent_invert_if_dark="true"></j-layer-viewer-icon>
           </v-btn>
         </j-tooltip>
-        <v-spacer></v-spacer>
+        <div class="jdaviz-table-edit-bar-target" style="flex: 1 1 0; min-width: 0;"></div>
         <jupyter-widget v-if="toolbar_widget" class='jdaviz-nested-toolbar' :widget="toolbar_widget" :key="toolbar_widget"></jupyter-widget>
       </j-flex-row>
     </div>
@@ -140,3 +140,35 @@ export default {
   },
 }
 </script>
+
+<style>
+.jdaviz-viewer-window:has(.jdaviz-table-edit-bar-target .glue-edit-bar) {
+  display: flex;
+  flex-direction: column;
+}
+
+.jdaviz-viewer-window:has(.jdaviz-table-edit-bar-target .glue-edit-bar) .jdaviz-viewer-toolbar {
+  flex-wrap: wrap !important;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.jdaviz-table-edit-bar-target:has(.glue-edit-bar) {
+  flex-basis: 180px !important;
+}
+
+.jdaviz-viewer-toolbar:has(.glue-edit-bar) .jdaviz-nested-toolbar {
+  display: contents !important;
+}
+
+.jdaviz-viewer-toolbar:has(.glue-edit-bar) .toolbar-nested-tools,
+.jdaviz-viewer-toolbar:has(.glue-edit-bar) .custom-toolbar-mode-toggle {
+  height: 42px;
+}
+
+.jdaviz-viewer-window:has(.jdaviz-table-edit-bar-target .glue-edit-bar) .jdaviz-viewer-figure-container {
+  flex: 1 1 0;
+  height: auto !important;
+  min-height: 0;
+}
+</style>
