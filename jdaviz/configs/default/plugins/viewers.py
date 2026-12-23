@@ -7,6 +7,7 @@ from numpy.linalg import norm
 
 from glue.config import data_translator
 from glue.core import BaseData
+from glue.core.component import Component
 from glue.core.edit_subset_mode import NewMode, ReplaceMode
 from glue.core.exceptions import IncompatibleAttribute
 from glue.core.message import EditSubsetMessage
@@ -1841,7 +1842,9 @@ class JdavizTableViewer(JdavizViewerMixin, TableViewer):
         except TypeError:
             raise ValueError("Column name must be convertible to a string.")
 
-        if data is not None and len(data) != nrows:
+        data_length = data.shape[0] if isinstance(data, Component) else (
+            len(data) if data is not None else None)
+        if data_length is not None and data_length != nrows:
             s = "Length of new column data does not match number of rows in the table."
             raise ValueError(s)
 
@@ -1863,7 +1866,7 @@ class JdavizTableViewer(JdavizViewerMixin, TableViewer):
         ----------
         column_name : str
             The name of the column to add.
-        data : list-like, optional
+        data : list-like or glue Component, optional
             The data for the column. Must be the same length as the number of
             rows in the table. If None, the column will be filled with
             ``fill_value``.

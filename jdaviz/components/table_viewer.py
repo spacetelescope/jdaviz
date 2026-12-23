@@ -10,7 +10,10 @@ TO REVERT once upstream glue-jupyter is updated:
 """
 
 from echo import DictCallbackProperty
+import numpy as np
 from glue_jupyter.table.viewer import TableGlue, TableState
+
+from jdaviz.core.events import SnackbarMessage
 
 
 # Track per-column row-linking sync-state
@@ -30,6 +33,39 @@ class JdavizTableGlue(TableGlue):
     """Temporary TableGlue subclass bundling pending glue-jupyter changes."""
 
     template_file = (__file__, 'table_viewer.vue')
+
+    def format(self, value):
+        if isinstance(value, (float, complex, np.floating, np.complexfloating)) and np.isnan(value):
+            return ''
+        return super().format(value)
+
+    def _update_data_value(self, component_id, row_index, new_value):
+        dtype = self.data.get_component(component_id).data.dtype
+        is_integer = np.issubdtype(dtype, np.integer)
+        is_float = np.issubdtype(dtype, np.floating)
+        if is_integer or is_float:
+            display_units = self._display_units().get(str(component_id))
+            converter = float if is_float or display_units else int
+            try:
+                converter(new_value)
+            except (ValueError, TypeError):
+                expected = ('a number' if display_units
+                            else 'an integer' if is_integer else 'a float')
+                self.jdaviz_viewer.hub.broadcast(SnackbarMessage(
+                    f'Value for "{component_id}" must be {expected}.',
+                    color='error', sender=self))
+                return
+        max_length = None
+        if dtype.kind == 'U' and isinstance(new_value, str):
+            limit = dtype.itemsize // np.dtype('U1').itemsize
+            if len(new_value) > limit:
+                max_length = limit
+                new_value = new_value[:limit]
+        super()._update_data_value(component_id, row_index, new_value)
+        if max_length is not None:
+            self.jdaviz_viewer.hub.broadcast(SnackbarMessage(
+                f'Value for "{component_id}" was truncated to {max_length} characters.',
+                color='warning', sender=self))
 
     def _get_headers(self):
         if self.data is None:
