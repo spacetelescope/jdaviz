@@ -73,7 +73,8 @@ class AstroqueryResolver(BaseConeSearchResolver):
                 "max_results",
                 "query_archive",
                 "limit_to_science_products",
-                "dataset", "ra_key", "dec_key"
+                "dataset", "ra_key", "dec_key",
+                "coord_follow_viewer_pan", "radius_sync_with_viewer_fov"
             ],
         )
 
@@ -93,7 +94,7 @@ class AstroqueryResolver(BaseConeSearchResolver):
             from astroquery.mast import MastMissions
 
             mission = MastMissions(mission=self.telescope.selected)
-            output = mission.query_region(skycoord_center, radius=radius.value)
+            output = mission.query_region(skycoord_center, radius=radius)
 
         elif self.telescope.selected == 'SDSS':
             from astroquery.sdss import SDSS
