@@ -67,6 +67,16 @@
     </j-flex-row>
 
     <plugin-select
+      :items="science_case_items"
+      v-model:selected="science_case_selected"
+      label="Science Case"
+      api_hint="ldr.science_case ="
+      :api_hints_enabled="api_hints_enabled"
+      :show_if_single_entry="true"
+      hint="Filter by science case"
+    ></plugin-select>
+
+    <plugin-select
       :items="element_items"
       v-model:selected="element_selected"
       label="Element / Molecule"

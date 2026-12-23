@@ -47,6 +47,7 @@ API Access
     ldr.wavelength_min = "6500"
     ldr.wavelength_max = "6600"
     ldr.wavelength_unit = "Angstrom"   # "Angstrom", "nm", or "um"
+    ldr.science_case = "nebular"
     ldr.element = "H"
 
     # Run the search — populates ldr.search_results
@@ -82,6 +83,9 @@ Results are filtered by any combination of:
 +----------------------+-----------------------------------------------------+
 | ``wavelength_unit``  | Unit for the bounds: ``"Angstrom"``, ``"nm"``,      |
 |                      | ``"um"``                                            |
++----------------------+-----------------------------------------------------+
+| ``science_case``     | Science case tag (e.g. ``"nebular"``); ``"(any)"``  |
+|                      | disables the filter. A line may have multiple tags. |
 +----------------------+-----------------------------------------------------+
 | ``element``          | Element or molecule tag (e.g. ``"H"``, ``"CO"``);   |
 |                      | ``"(any)"`` disables the filter                     |
