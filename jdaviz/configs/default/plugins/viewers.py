@@ -49,6 +49,7 @@ from jdaviz.core.events import (SnackbarMessage,
                                 RestoreToolbarMessage,
                                 TableSelectRowClickMessage)
 from jdaviz.core.freezable_state import FreezableProfileViewerState
+from jdaviz.core.image_layer_artists import JdavizImageSubsetLayerArtist
 from jdaviz.core.marks import (LineUncertainties, ScatterMask,
                                OffscreenLinesMarks, TableSelectionMark)
 from jdaviz.core.registries import viewer_registry
@@ -641,6 +642,12 @@ class JdavizViewerMixin(WithCache):
         for layer in self.state.layers:
             if layer.layer.label == label:
                 return layer
+
+    def get_subset_layer_artist(self, layer=None, layer_state=None):
+        if isinstance(self, BqplotImageView) and layer.ndim != 1:
+            return self.get_layer_artist(JdavizImageSubsetLayerArtist,
+                                         layer=layer, layer_state=layer_state)
+        return super().get_subset_layer_artist(layer=layer, layer_state=layer_state)
 
     def _apply_layer_defaults(self, layer_state):
         # Hide subsets on orientation layers to avoid rendering artifacts.
