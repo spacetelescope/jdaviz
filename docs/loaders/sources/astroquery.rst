@@ -72,11 +72,17 @@ The archive can be pointed at coordinates in one of three ways via the
 ``Input`` selector (``ldr.search_input``):
 
 - **Source**: enter a source name or ``"[RA] [Dec]"`` coordinates manually.
-- **Viewer**: use the center of a selected image viewer (optionally following
-  pans/zooms).
+- **Viewer**: use the center of a selected image viewer. Set
+  ``ldr.coord_follow_viewer_pan = True`` to follow pans and zooms. Independently,
+  set ``ldr.radius_sync_with_viewer_fov = True`` to use the angular distance from
+  the viewer center to its farthest valid corner as the search radius.
 - **Catalog**: run the cone search once for *every* row of a loaded
   source catalog and stack the results. This mode only appears once a catalog
   has been loaded into the app.
+
+The default search radius is 1 arcminute. While radius sync is on in Viewer mode,
+changing ``ldr.radius_unit`` converts the displayed radius. Turn off sync before
+setting ``ldr.radius`` manually.
 
 In ``Catalog`` mode, select the catalog with ``ldr.catalog`` and optionally
 restrict the query to a subset of rows with ``ldr.catalog_subset``. Coordinates

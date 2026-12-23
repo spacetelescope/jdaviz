@@ -48,13 +48,20 @@ Input Modes
 ===========
 
 Like the :doc:`astroquery` loader, the VO loader can be pointed at coordinates via the
-``Input`` selector (``ldr.input_select``): **Source** (manual name/coordinates),
-**Viewer** (viewer center), or **Catalog**. In ``Catalog`` mode the selected VO
-resource is queried once for every row of a loaded source catalog and the
-results are stacked with a ``source_index`` column identifying the originating
-source. Use ``ldr.catalog`` to pick the catalog and ``ldr.catalog_subset`` to
-optionally restrict the query to a subset of rows. Coordinates can come from the
-catalog's RA/Dec columns (``ldr.catalog_col_type = 'sky_coords'``) or from
+``Input`` selector (``ldr.search_input``): **Source** (manual name/coordinates),
+**Viewer** (viewer center), or **Catalog**.
+
+The default search radius is 1 arcminute. In Viewer mode, set
+``ldr.coord_follow_viewer_pan = True`` to follow pans and zooms. Independently,
+set ``ldr.radius_sync_with_viewer_fov = True`` to use the angular distance from
+the viewer center to its farthest valid corner as the search radius. Turn off
+sync before setting ``ldr.radius`` manually.
+
+In ``Catalog`` mode the selected VO resource is queried once for every row of a
+loaded source catalog. The results are stacked with a ``source_index`` column
+identifying the originating source. Use ``ldr.catalog`` to pick the catalog and
+``ldr.catalog_subset`` to restrict the query to a subset of rows. Coordinates can
+come from the catalog's RA/Dec columns (``ldr.catalog_col_type = 'sky_coords'``) or from
 resolving a retained name column (``ldr.catalog_col_type = 'source_name'`` with
 ``ldr.catalog_name_col``, see :doc:`astroquery` for more details.). As with :doc:`astroquery`,
 ``ldr.max_results`` bounds the per-source loop, stopping once that many stacked rows
@@ -63,7 +70,7 @@ have been collected.
 .. code-block:: python
 
     ldr = jd.loaders['virtual observatory']
-    ldr.input_select = 'Catalog'
+    ldr.search_input = 'Catalog'
     ldr.catalog = 'my_catalog'
     ldr.waveband = 'optical'
     ldr.resource = ...
