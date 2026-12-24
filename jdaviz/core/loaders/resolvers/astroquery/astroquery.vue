@@ -61,9 +61,9 @@
         v-if="search_input_selected === 'Viewer'"
         :viewer_items="viewer_items"
         v-model:viewer_selected="viewer_selected"
-        v-model:coord_follow_viewer_pan="coord_follow_viewer_pan"
+        v-model:follow_viewer_center="follow_viewer_center"
         :source="source"
-        v-model:radius_sync_with_viewer_fov="radius_sync_with_viewer_fov"
+        v-model:sync_radius_with_viewer_fov="sync_radius_with_viewer_fov"
         :viewer_fov_radius_value="viewer_fov_radius_value"
         :viewer_fov_error="viewer_fov_error"
         :api_hints_enabled="api_hints_enabled"
@@ -208,7 +208,7 @@
             variant="underlined"
             v-model.number="radius"
             type="number"
-            :disabled="search_input_selected === 'Viewer' && radius_sync_with_viewer_fov"
+            :disabled="search_input_selected === 'Viewer' && sync_radius_with_viewer_fov"
             :label="api_hints_enabled ? 'ldr.radius =' : 'Radius'"
             :class="api_hints_enabled ? 'api-hint' : null">
           </v-text-field>

@@ -73,8 +73,8 @@ The archive can be pointed at coordinates in one of three ways via the
 
 - **Source**: enter a source name or ``"[RA] [Dec]"`` coordinates manually.
 - **Viewer**: use the center of a selected image viewer. Set
-  ``ldr.coord_follow_viewer_pan = True`` to follow pans and zooms. Independently,
-  set ``ldr.radius_sync_with_viewer_fov = True`` to use the angular distance from
+  ``ldr.follow_viewer_center = True`` to follow pans and zooms. Independently,
+  set ``ldr.sync_radius_with_viewer_fov = True`` to use the angular distance from
   the viewer center to its farthest valid corner as the search radius.
 - **Catalog**: run the cone search once for *every* row of a loaded
   source catalog and stack the results. This mode only appears once a catalog

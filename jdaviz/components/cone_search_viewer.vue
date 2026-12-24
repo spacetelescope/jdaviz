@@ -11,10 +11,10 @@
       hint="Select a viewer to retrieve center coordinates."
     />
     <plugin-switch
-      :value="coord_follow_viewer_pan"
-      @update:value="$emit('update:coord_follow_viewer_pan', $event)"
+      :value="follow_viewer_center"
+      @update:value="$emit('update:follow_viewer_center', $event)"
       label="Follow Viewer Center"
-      api_hint="ldr.coord_follow_viewer_pan ="
+      api_hint="ldr.follow_viewer_center ="
       :api_hints_enabled="api_hints_enabled"
       class="mb-n2"
       hide-details
@@ -24,10 +24,10 @@
       Automatically adjust coordinates as the viewer pans and zooms.
     </div>
     <plugin-switch
-      :value="radius_sync_with_viewer_fov"
-      @update:value="$emit('update:radius_sync_with_viewer_fov', $event)"
+      :value="sync_radius_with_viewer_fov"
+      @update:value="$emit('update:sync_radius_with_viewer_fov', $event)"
       label="Sync Radius with FOV"
-      api_hint="ldr.radius_sync_with_viewer_fov ="
+      api_hint="ldr.sync_radius_with_viewer_fov ="
       :api_hints_enabled="api_hints_enabled"
       class="mb-n2"
       hide-details
@@ -42,8 +42,8 @@
 
 <script>
 export default {
-  props: ['viewer_items', 'viewer_selected', 'coord_follow_viewer_pan', 'source',
-          'radius_sync_with_viewer_fov', 'viewer_fov_radius_value', 'viewer_fov_error',
+  props: ['viewer_items', 'viewer_selected', 'follow_viewer_center', 'source',
+          'sync_radius_with_viewer_fov', 'viewer_fov_radius_value', 'viewer_fov_error',
           'api_hints_enabled']
 };
 </script>

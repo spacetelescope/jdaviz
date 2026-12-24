@@ -894,7 +894,7 @@ class TestConeSearchViewerFOV:
         self.helper.load(image_nddata_wcs, format='Image')
         self.ldr = self.helper.loaders['astroquery']._obj
         self.ldr.search_input.selected = 'Viewer'
-        self.ldr.radius_sync_with_viewer_fov = True
+        self.ldr.sync_radius_with_viewer_fov = True
         self.viewer = self.ldr.viewer.selected_obj
 
     def test_radius_sync_with_fov(self):
@@ -911,7 +911,7 @@ class TestConeSearchViewerFOV:
         assert ldr.radius == pytest.approx(np.hypot(10, 5))
         assert ldr.source == source
 
-        ldr.radius_sync_with_viewer_fov = False
+        ldr.sync_radius_with_viewer_fov = False
         self.viewer.reset_limits()
         assert ldr.radius == pytest.approx(np.hypot(10, 5))
         assert ldr.viewer_fov_radius_value == initial_fov
@@ -928,13 +928,13 @@ class TestConeSearchViewerFOV:
         assert ldr.radius == pytest.approx(np.hypot(2, 2))
         assert ldr.source == source
 
-        ldr.coord_follow_viewer_pan = True
+        ldr.follow_viewer_center = True
         expected = self.viewer._get_center_skycoord()
         assert SkyCoord(ldr.source, unit='deg').separation(expected) < 1 * u.mas
 
     def test_top_layer_pixel_aligned(self, image_nddata_wcs):
         ldr = self.ldr
-        ldr.coord_follow_viewer_pan = True
+        ldr.follow_viewer_center = True
         source, radius = ldr.source, ldr.radius
         wide = image_nddata_wcs.wcs.deepcopy()
         wide.wcs.cdelt *= 2
@@ -948,7 +948,7 @@ class TestConeSearchViewerFOV:
 
     def test_restore_layer_with_wcs(self):
         ldr = self.ldr
-        ldr.coord_follow_viewer_pan = True
+        ldr.follow_viewer_center = True
         source = ldr.source
         self.helper.load(np.ones((10, 10)), format='Image', data_label='no-wcs')
         assert not ldr.source and ldr.viewer_fov_error
@@ -961,7 +961,7 @@ def test_cone_search_switch_alignment(deconfigged_helper, image_nddata_wcs):
     deconfigged_helper.load(image_nddata_wcs, format='Image')
     ldr = deconfigged_helper.loaders['astroquery']._obj
     ldr.search_input.selected = 'Viewer'
-    ldr.radius_sync_with_viewer_fov = True
+    ldr.sync_radius_with_viewer_fov = True
 
     for alignment in ('WCS', 'Pixels'):
         deconfigged_helper.plugins['Orientation'].align_by = alignment
@@ -976,6 +976,6 @@ def test_cone_search_cube_viewer(deconfigged_helper, spectrum1d_cube):
     ldr = deconfigged_helper.loaders['virtual observatory']._obj
     ldr.search_input.selected = 'Viewer'
     ldr.radius_unit.selected = 'arcsec'
-    ldr.radius_sync_with_viewer_fov = True
+    ldr.sync_radius_with_viewer_fov = True
     # the cube's spatial axes span 4 x 2 pixels at 0.36 arcsec/pixel
     assert ldr.radius == pytest.approx(np.hypot(2, 1) * 0.36)

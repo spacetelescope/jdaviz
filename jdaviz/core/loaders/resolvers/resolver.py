@@ -1057,7 +1057,7 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
     query_progress = Unicode("").tag(sync=True)
 
     source = Unicode("").tag(sync=True)
-    coord_follow_viewer_pan = Bool(False).tag(sync=True)
+    follow_viewer_center = Bool(False).tag(sync=True)
     coordframe_choices = List([]).tag(sync=True)
     coordframe_selected = Unicode("icrs").tag(sync=True)
     radius = FloatHandleEmpty(1).tag(sync=True)
@@ -1066,7 +1066,7 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
     # live FOV radius of the selected viewer, shown next to the sync toggle
     viewer_fov_radius_value = Unicode("").tag(sync=True)
     viewer_fov_error = Unicode("").tag(sync=True)
-    radius_sync_with_viewer_fov = Bool(False).tag(sync=True)
+    sync_radius_with_viewer_fov = Bool(False).tag(sync=True)
 
     max_results = IntHandleEmpty(1000).tag(sync=True)
     returned_no_results = Bool(False).tag(sync=True)
@@ -1466,11 +1466,11 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
         if not data_changed and viewer.get_limits() == self._last_viewer_limits:
             return
 
-        self._refresh_from_viewer(recenter=data_changed or self.coord_follow_viewer_pan)
+        self._refresh_from_viewer(recenter=data_changed or self.follow_viewer_center)
 
-    @observe("coord_follow_viewer_pan")
+    @observe("follow_viewer_center")
     def _on_follow_viewer_pan_changed(self, change):
-        if self.coord_follow_viewer_pan:
+        if self.follow_viewer_center:
             self._refresh_from_viewer()
 
     @observe("search_input_selected")
@@ -1509,13 +1509,13 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
 
             self._apply_viewer_radius()
 
-    @observe("radius_sync_with_viewer_fov", "radius_unit_selected")
+    @observe("sync_radius_with_viewer_fov", "radius_unit_selected")
     def _apply_viewer_radius(self, _=None):
         """Display the cached angular radius in the selected unit without reprojecting."""
         if self.search_input_selected != 'Viewer':
             return
 
-        if self.radius_sync_with_viewer_fov and self._viewer_fov_radius is None:
+        if self.sync_radius_with_viewer_fov and self._viewer_fov_radius is None:
             self.viewer_fov_error = ("Cannot determine the viewer's field of view. "
                                      "Adjust the view or turn off 'Sync Radius with FOV.'")
         else:
@@ -1526,15 +1526,15 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
         else:
             value = self._viewer_fov_radius.to_value(self.radius_unit_selected)
             self.viewer_fov_radius_value = f"{value:.8f} {self.radius_unit_selected}"
-            if self.radius_sync_with_viewer_fov:
+            if self.sync_radius_with_viewer_fov:
                 self.radius = value
 
     @validate("radius")
     def _validate_synced_radius(self, proposal):
-        if self.search_input_selected == 'Viewer' and self.radius_sync_with_viewer_fov:
+        if self.search_input_selected == 'Viewer' and self.sync_radius_with_viewer_fov:
             radius = self._viewer_fov_radius
             if radius is None or proposal['value'] != radius.to_value(self.radius_unit_selected):
-                raise ValueError("Turn off radius_sync_with_viewer_fov before setting radius.")
+                raise ValueError("Turn off sync_radius_with_viewer_fov before setting radius.")
         return proposal['value']
 
     def _get_catalog_row_indices(self, data):

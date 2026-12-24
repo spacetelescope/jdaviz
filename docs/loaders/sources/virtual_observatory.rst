@@ -52,8 +52,8 @@ Like the :doc:`astroquery` loader, the VO loader can be pointed at coordinates v
 **Viewer** (viewer center), or **Catalog**.
 
 The default search radius is 1 arcminute. In Viewer mode, set
-``ldr.coord_follow_viewer_pan = True`` to follow pans and zooms. Independently,
-set ``ldr.radius_sync_with_viewer_fov = True`` to use the angular distance from
+``ldr.follow_viewer_center = True`` to follow pans and zooms. Independently,
+set ``ldr.sync_radius_with_viewer_fov = True`` to use the angular distance from
 the viewer center to its farthest valid corner as the search radius. Turn off
 sync before setting ``ldr.radius`` manually.
 
