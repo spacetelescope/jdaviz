@@ -35,6 +35,7 @@ class VOResolver(BaseConeSearchResolver):
     resource_items = List([]).tag(sync=True)
     resource_selected = Any().tag(sync=True)  # Any to accept Nonetype
     resources_loading = Bool(False).tag(sync=True)
+    _last_viewer_region = None
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -75,7 +76,8 @@ class VOResolver(BaseConeSearchResolver):
                 "resource_filter_coverage", "waveband", "resource",
                 "max_results",
                 "query_archive",
-                "dataset", "ra_key", "dec_key"
+                "dataset", "ra_key", "dec_key",
+                "follow_viewer_center", "sync_radius_with_viewer_fov"
             ],
         )
 
@@ -93,12 +95,25 @@ class VOResolver(BaseConeSearchResolver):
         """
         return registry.search(*constraints)
 
-    @observe("producttype_selected", "waveband_selected",
-             "source", "coordframe_selected",
-             "radius", "radius_unit_selected",
-             "resource_filter_coverage")
+    @observe("source", "coordframe_selected", "radius", "radius_unit_selected", "viewer_fov_error")
+    def _on_region_changed(self, change):
+        """Handle changes to the region parameters to requery resources when necessary."""
+        if not self.resource_filter_coverage or not self.waveband_selected:
+            return
+
+        if self.viewer_fov_error or not self.source:
+            self._clear_resources()
+        else:
+            self.query_registry_resources()
+
+    def _clear_resources(self):
+        self._last_viewer_region = None
+        self.resource.choices = []
+        self.resource_selected = ""
+
+    @observe("producttype_selected", "waveband_selected", "resource_filter_coverage")
     @with_spinner(spinner_traitlet="resources_loading")
-    def query_registry_resources(self, event={}):
+    def query_registry_resources(self, event=None):
         """
         Query Virtual Observatory registry for all services
         that serve data in that waveband around the source.
@@ -109,9 +124,10 @@ class VOResolver(BaseConeSearchResolver):
         if not self.waveband_selected:
             return
 
-        # No need to update if the change was from source but coverage filtering is off
-        if (event.get("name") in ("source", "coordframe_selected", "radius", "radius_unit_selected")
-                and not self.resource_filter_coverage):
+        # FloatHandleEmpty also accepts incomplete values while editing the radius
+        if self.resource_filter_coverage and (self.viewer_fov_error or
+                                              self.radius in (None, '', '.')):
+            self._clear_resources()
             return
 
         # Can't filter by coverage if we don't have a source to filter on
@@ -128,10 +144,19 @@ class VOResolver(BaseConeSearchResolver):
             self._loader_message(error_msg, color="error",
                                  traceback=ValueError(error_msg), history=True, raise_msg=True)
 
-        # Clear existing resources list and any messages
+        radius = (self.radius * u.Unit(self.radius_unit.selected)
+                  if self.resource_filter_coverage else None)
+        # compare regions to avoid duplicate/unnecessary queries
+        region = None
+        if self.resource_filter_coverage and self.search_input_selected == 'Viewer':
+            region = (self.producttype_selected, self.waveband_selected, self.source,
+                      self.coordframe_selected, round(radius.to_value(u.deg), 8))
+            if region == self._last_viewer_region:
+                return
+
+        previous_resource = self.resource_selected
+        self._clear_resources()
         self._clear_loader_messages()
-        self.resource.choices = []
-        self.resource_selected = ""
 
         # Resolve the coordinate used for coverage filtering before querying the registry.
         coord = None
@@ -149,16 +174,15 @@ class VOResolver(BaseConeSearchResolver):
             ]
             if self.resource_filter_coverage:
                 # noinspection bad-argument-type
-                registry_args.append(
-                    registry.Spatial(
-                        (coord, (self.radius * u.Unit(self.radius_unit.selected))),
-                        intersect="overlaps",
-                    )
-                )
+                registry_args.append(registry.Spatial((coord, radius), intersect="overlaps"))
             self._full_registry_results = self._registry_search(*registry_args)
             self.resource.choices = list(
                 self._full_registry_results.getcolumn("short_name")
             )
+            self._last_viewer_region = region
+            if region is not None and previous_resource in self.resource.choices:
+                self.resource_selected = previous_resource
+
             if not self.resource.choices:
                 # otherwise the (empty) dropdown is the only indication of the outcome
                 # TODO: no choices should also trigger the invalid 'This field is required'

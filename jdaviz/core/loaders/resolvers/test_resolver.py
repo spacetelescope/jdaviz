@@ -7,7 +7,9 @@ from jdaviz.core.events import FootprintOverlayClickMessage
 import numpy as np
 import pytest
 from astropy import units as u
+from astropy.coordinates import SkyCoord
 from astropy.io import fits
+from astropy.nddata import NDData
 from astropy.table import QTable, Table
 
 
@@ -882,3 +884,98 @@ class TestIsValid:
 
         with pytest.raises(ValueError, match='No valid loaders found for input.'):
             deconfigged_helper.load('this_file_does_not_exist.fits')
+
+
+class TestConeSearchViewerFOV:
+
+    @pytest.fixture(autouse=True)
+    def _setup(self, deconfigged_helper, image_nddata_wcs):
+        self.helper = deconfigged_helper
+        self.helper.load(image_nddata_wcs, format='Image')
+        self.ldr = self.helper.loaders['astroquery']._obj
+        self.ldr.search_input.selected = 'Viewer'
+        self.ldr.sync_radius_with_viewer_fov = True
+        self.viewer = self.ldr.viewer.selected_obj
+
+    def test_radius_sync_with_fov(self):
+        ldr = self.ldr
+        source = ldr.source
+        # The image is 10 x 10 pixels at 1 arcsec/pixel. The radius is half the diagonal.
+        assert ldr.radius == pytest.approx(np.hypot(5, 5) / 60)
+        ldr.radius_unit.selected = 'arcsec'
+        assert ldr.radius == pytest.approx(np.hypot(5, 5))
+        initial_fov = ldr.viewer_fov_radius_value
+
+        # widening the view changes the FOV even though zoom_radius stays the same
+        self.viewer.set_limits(x_min=-5.5, x_max=14.5)
+        assert ldr.radius == pytest.approx(np.hypot(10, 5))
+        assert ldr.source == source
+
+        ldr.sync_radius_with_viewer_fov = False
+        self.viewer.reset_limits()
+        assert ldr.radius == pytest.approx(np.hypot(10, 5))
+        assert ldr.viewer_fov_radius_value == initial_fov
+
+    def test_pan(self):
+        ldr = self.ldr
+        source = ldr.source
+        # zoom in off-center with radius sync enabled but center tracking off
+        self.viewer.set_limits(1, 5, 1, 5)
+        assert ldr.source == source
+        assert ldr.radius == pytest.approx(np.hypot(2, 2) / 60)
+
+        ldr.radius_unit.selected = 'arcsec'
+        assert ldr.radius == pytest.approx(np.hypot(2, 2))
+        assert ldr.source == source
+
+        ldr.follow_viewer_center = True
+        expected = self.viewer._get_center_skycoord()
+        assert SkyCoord(ldr.source, unit='deg').separation(expected) < 1 * u.mas
+
+    def test_top_layer_pixel_aligned(self, image_nddata_wcs):
+        ldr = self.ldr
+        ldr.follow_viewer_center = True
+        source, radius = ldr.source, ldr.radius
+        wide = image_nddata_wcs.wcs.deepcopy()
+        wide.wcs.cdelt *= 2
+        self.helper.load(NDData(image_nddata_wcs.data, wcs=wide), format='Image', data_label='wide')
+        assert ldr.source != source
+        assert ldr.radius == pytest.approx(2 * radius)
+
+        self.helper._app.set_data_visibility('Image', 'wide[DATA]', visible=False)
+        assert ldr.source == source
+        assert ldr.radius == pytest.approx(radius)
+
+    def test_restore_layer_with_wcs(self):
+        ldr = self.ldr
+        ldr.follow_viewer_center = True
+        source = ldr.source
+        self.helper.load(np.ones((10, 10)), format='Image', data_label='no-wcs')
+        assert not ldr.source and ldr.viewer_fov_error
+
+        self.helper._app.set_data_visibility('Image', 'no-wcs', visible=False)
+        assert ldr.source == source and not ldr.viewer_fov_error
+
+
+def test_cone_search_switch_alignment(deconfigged_helper, image_nddata_wcs):
+    deconfigged_helper.load(image_nddata_wcs, format='Image')
+    ldr = deconfigged_helper.loaders['astroquery']._obj
+    ldr.search_input.selected = 'Viewer'
+    ldr.sync_radius_with_viewer_fov = True
+
+    for alignment in ('WCS', 'Pixels'):
+        deconfigged_helper.plugins['Orientation'].align_by = alignment
+        viewer = ldr.viewer.selected_obj
+        expected = viewer._get_center_skycoord()
+        assert SkyCoord(ldr.source, unit='deg').separation(expected) < 1 * u.mas
+        assert not ldr.viewer_fov_error
+
+
+def test_cone_search_cube_viewer(deconfigged_helper, spectrum1d_cube):
+    deconfigged_helper.load(spectrum1d_cube, format='3D Spectrum')
+    ldr = deconfigged_helper.loaders['virtual observatory']._obj
+    ldr.search_input.selected = 'Viewer'
+    ldr.radius_unit.selected = 'arcsec'
+    ldr.sync_radius_with_viewer_fov = True
+    # the cube's spatial axes span 4 x 2 pixels at 0.36 arcsec/pixel
+    assert ldr.radius == pytest.approx(np.hypot(2, 1) * 0.36)

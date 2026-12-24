@@ -18,6 +18,7 @@ from joblib import Parallel, delayed
 import asdf
 import fsspec
 import numpy as np
+from astropy.coordinates import SkyCoord
 from astropy.io import fits
 from astropy.utils import minversion
 from astropy.utils.data import download_file
@@ -53,7 +54,8 @@ __all__ = ['SnackbarQueue', 'enable_hot_reloading', 'bqplot_clear_figure',
            'wildcard_match', 'cmap_samples', 'glue_colormaps',
            'att_to_componentid', 'create_data_hash',
            'in_ra_comps', 'in_dec_comps', 'SPECTRAL_AXIS_COMP_LABELS',
-           'hst_obstype', 'suppress_widget_comms']
+           'hst_obstype', 'suppress_widget_comms', 'get_viewer_fov_data',
+           'get_viewer_center_and_radius']
 
 NUMPY_LT_2_0 = not minversion("numpy", "2.0.dev")
 STDATAMODELS_LT_402 = not minversion(stdatamodels, "4.0.2.dev")
@@ -461,6 +463,57 @@ def get_spatial_wcs(coords):
 
     # 1D/spectral-only WCS, 3D WCS without celestial axes, or unsupported type
     return None
+
+
+def get_viewer_fov_data(viewer):
+    """Return the reference layer for an FOV.
+
+    WCS-aligned viewers use the reference frame. Pixel-aligned images can have
+    different WCSs, so use the top visible image or fall back to the reference.
+    """
+    state = viewer.state
+    if state.reference_data is None or getattr(state, 'linked_by_wcs', False):
+        return state.reference_data
+
+    i_top = get_top_layer_index(viewer)
+    return state.reference_data if i_top is None else state.layers[i_top].layer
+
+
+def get_viewer_center_and_radius(viewer):
+    """Return the viewer's sky center and angular distance to its farthest valid corner.
+
+    Unavailable values are returned as `None`. Viewer limits are in pixels even
+    when the zoom center switches units during relinking.
+    """
+    x_min, x_max, y_min, y_max = viewer.get_limits()
+    if None in (x_min, x_max, y_min, y_max) or x_min >= x_max or y_min >= y_max:
+        return None, None
+
+    data = get_viewer_fov_data(viewer)
+    wcs = None if data is None else get_spatial_wcs(data.coords)
+    if wcs is None:
+        return None, None
+
+    x = [(x_min + x_max) / 2, x_min, x_min, x_max, x_max]
+    y = [(y_min + y_max) / 2, y_min, y_max, y_max, y_min]
+    if isinstance(wcs, gwcs):
+        # Home pads the image to the viewer aspect ratio, so even the default
+        # view can have all four corners outside the GWCS bounding box
+        world = wcs(x, y, with_bounding_box=False)
+        sky = wcs.output_frame.to_high_level_coordinates(*world)
+    else:
+        sky = wcs.pixel_to_world(x, y)
+
+    if not isinstance(sky, SkyCoord):
+        return None, None
+
+    center = sky[0]
+    if not (np.isfinite(center.spherical.lon) and np.isfinite(center.spherical.lat)):
+        return None, None
+
+    separations = center.separation(sky[1:])
+    valid = separations[np.isfinite(separations)]
+    return center, valid.max() if valid.size else None
 
 
 def layer_is_table_data(layer):

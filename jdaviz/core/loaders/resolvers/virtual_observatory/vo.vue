@@ -62,34 +62,17 @@
       </div>
 
       <!-- Viewer mode -->
-      <div v-if="search_input_selected === 'Viewer'">
-        <plugin-viewer-select
-          :items="viewer_items"
-          v-model:selected="viewer_selected"
-          :show_if_single_entry="false"
-          label="Viewer"
-          api_hint="ldr.viewer ="
-          :api_hints_enabled="api_hints_enabled"
-          hint="Select a viewer to retrieve center coordinates."
-        />
-
-        <div style="display: flex; flex-direction: column; gap: 2px; padding-top: 4px; padding-bottom: 4px">
-            <div style="display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 8px">
-              <v-switch
-                v-model="coord_follow_viewer_pan"
-                color="primary"
-                hide-details
-                density="compact"
-              ></v-switch>
-              <span style="font-size: 1rem; font-weight: 500; padding-left: 8px">Follow Viewer Center</span>
-              <div></div>
-              <span class="text-medium-emphasis" style="font-size: 0.875rem; margin-top: -6px; padding-left: 8px">{{ source }}</span>
-            </div>
-            <div class="text-medium-emphasis" style="font-size: 0.75rem">
-              Automatically adjust coordinates as viewer pans and zooms
-            </div>
-          </div>
-      </div>
+      <j-cone-search-viewer
+        v-if="search_input_selected === 'Viewer'"
+        :viewer_items="viewer_items"
+        v-model:viewer_selected="viewer_selected"
+        v-model:follow_viewer_center="follow_viewer_center"
+        :source="source"
+        v-model:sync_radius_with_viewer_fov="sync_radius_with_viewer_fov"
+        :viewer_fov_radius_value="viewer_fov_radius_value"
+        :viewer_fov_error="viewer_fov_error"
+        :api_hints_enabled="api_hints_enabled"
+      />
 
       <!-- Metadata mode -->
       <div v-if="search_input_selected === 'Metadata'">
@@ -230,6 +213,7 @@
             variant="underlined"
             v-model.number="radius"
             type="number"
+            :disabled="search_input_selected === 'Viewer' && sync_radius_with_viewer_fov"
             :label="api_hints_enabled ? 'ldr.radius =' : 'Radius'"
             :class="api_hints_enabled ? 'api-hint' : null">
           </v-text-field>
