@@ -291,7 +291,7 @@
       </span>
       <plugin-action-button
         :spinner="results_loading"
-        :disabled="!all_fields_filled || !!viewer_fov_error"
+        :disabled="!all_fields_filled"
         :results_isolated_to_plugin="true"
         :api_hints_enabled="api_hints_enabled"
         @click="query_archive">
