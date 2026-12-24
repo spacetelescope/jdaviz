@@ -226,7 +226,7 @@ class _MatchedZoomMixin:
         # from_lims: limits in the viewer belonging to the tool
         from_lims = {k: getattr(self.viewer.state, k) for k in self.match_keys}
         orig_refdata = self.viewer.state.reference_data
-        if hasattr(self.viewer, 'zoom_level') and orig_refdata and orig_refdata.coords:
+        if hasattr(self.viewer, 'center_on') and orig_refdata and orig_refdata.coords:
             orig_fov_sky = self.viewer._get_fov(wcs=orig_refdata.coords)
             sky_cen = self.viewer._get_center_skycoord()
         else:
