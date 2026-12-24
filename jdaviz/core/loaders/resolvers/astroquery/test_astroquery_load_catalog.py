@@ -1,11 +1,23 @@
 import numpy as np
 import pytest
 from unittest.mock import patch
+from astropy import units as u
 from astropy.coordinates import SkyCoord
 from astropy.coordinates.name_resolve import NameResolveError
 from astropy.table import Table
 
 from glue.core.subset import RangeSubsetState
+
+
+@pytest.mark.parametrize('telescope, radius, unit', [('JWST', 900, 'arcsec'), ('HST', 0.25, 'deg')])
+def test_mast_radius_units(deconfigged_helper, telescope, radius, unit):
+    ldr = deconfigged_helper.loaders['astroquery']._obj
+    ldr.telescope.selected = telescope
+    ldr.radius = radius
+    ldr.radius_unit.selected = unit
+    with patch('astroquery.mast.MastMissions') as missions:
+        ldr._query_single_coord(SkyCoord(10, 20, unit='deg'))
+    assert missions.return_value.query_region.call_args.kwargs['radius'] == 15 * u.arcmin
 
 
 class TestCatalogConeSearch:

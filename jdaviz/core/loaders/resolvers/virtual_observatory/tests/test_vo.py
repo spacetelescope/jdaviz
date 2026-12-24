@@ -225,6 +225,21 @@ class TestVOQueryPaths:
         self.source = "337.5 -20.8"
         self.fake_name = 'FAKE'
 
+    @pytest.mark.parametrize('product, expected', [
+        ('Image', {'size': 60 * u.arcsec, 'format': 'image/fits'}),
+        ('Spectrum', {'diameter': 60 * u.arcsec, 'format': 'fits'}),
+        ('Catalog', {'radius': 30 * u.arcsec}),
+    ])
+    def test_query_parameters(self, product, expected):
+        ldr = self.vo_ldr
+        ldr.producttype.selected = product
+        ldr.radius = 30
+        ldr.radius_unit.selected = 'arcsec'
+        service = _FakeVOService()
+        ldr._full_registry_results = service
+        ldr._query_single_coord(SkyCoord(self.source, unit='deg'))
+        assert service.calls == [expected]
+
     @pytest.mark.parametrize("error, expected_msg", [
         (DALFormatError(cause=RequestConnectionError("no route to host"),
                         url="http://example.com/registry"), "Can't connect to VO registry"),
