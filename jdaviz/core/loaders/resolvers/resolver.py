@@ -1182,7 +1182,7 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
         # AddDataMessage and LinkUpdatedMessage subscription is already present in
         # BaseResolver + override _on_viewer_data_added and _on_link_type_updated below
 
-        # filter prevents avoids refreshing selected viewer when other viewers are updated
+        # filter prevents selected viewer from refreshing when other viewers are updated
         self.hub.subscribe(self, RemoveDataMessage, handler=self._refresh_from_viewer,
                            filter=lambda msg: msg.viewer is self.viewer.selected_obj)
         self.hub.subscribe(self, ViewerVisibleLayersChangedMessage,
@@ -1441,16 +1441,16 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
 
         self._refresh_from_viewer()
 
+    def _on_link_type_updated(self, msg=None):
+        """Override BaseResolver method for LinkUpdatedMessage."""
+        super()._on_link_type_updated(msg)
+        self._refresh_from_viewer()
+
     def _on_viewer_data_added(self, msg):
         """Override BaseResolver method for AddDataMessage."""
         super()._on_viewer_data_added(msg)
         if msg.viewer is self.viewer.selected_obj:
             self._refresh_from_viewer()
-
-    def _on_link_type_updated(self, msg=None):
-        """Override BaseResolver method for LinkUpdatedMessage."""
-        super()._on_link_type_updated(msg)
-        self._refresh_from_viewer()
 
     def _on_viewer_fov_changed(self, _):
         """Follow changes to the selected viewer's limits or top visible image."""
