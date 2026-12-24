@@ -16,8 +16,8 @@ Control image display orientation and alignment.
 Description
 ===========
 
-This plugin is used to align image layers by pixels or sky (WCS).
-All images are automatically linked by pixels on load but you can use
+This plugin is used to align image or cubelayers by pixels or sky (WCS).
+All images/cubes are automatically linked by pixels on load but you can use
 it to re-link by pixels or WCS as needed.
 
 For WCS linking, the "fast approximation" option uses an affine transform
@@ -25,16 +25,19 @@ to represent the offset between images, if possible. This method, although less 
 is much more performant and should still be accurate to within a pixel for most cases.
 If approximation fails, WCS linking will fall back to the full transformation.
 
-Since Jdaviz v3.9, when linking by WCS, a hidden reference data layer
-without distortion (labeled "Default orientation") will be created and all the data would be linked to
-it instead of the first loaded data. As a result, working in pixel
-space when linked by WCS is not recommended. Additionally, any data
-with distorted WCS would show as distorted on the display. Furthermore,
-any data without WCS can no longer be shown in WCS linking mode.
+Cubes and images are treated independently when it comes to orientation and alignment.
+For images (since Jdaviz v3.9), a hidden reference data layer without distortion
+(labeled "Default orientation") is created and all images are linked to
+this layer instead of the first loaded data. The same is done for cubes
+independently - a 'Default Orientation' layer for cube viewers is created, and
+all cubes are linked to this layer instead of the first loaded cube. As a result,
+working in pixel space when linked by WCS is not recommended. Additionally, any
+data with distorted WCS would show as distorted on the display.
+Data without WCS can not be shown in WCS linking mode.
 
 For the best experience, it is recommended that you decide what kind of
-link you want and set it at the beginning of your ``jdaviz`` session,
-rather than later.
+link you want and set it at the beginning of your ``jdaviz`` session.
+
 
 For more details on linking, see :ref:`dev_glue_linking`.
 
