@@ -416,15 +416,48 @@ class SourceCatalogImporter(BaseCatalogImporter):
 
             # If the columns are strings, pass them through 'SkyCoord', which can
             # determine if the string format is recognizable as Lon/Lat coordinates.
-            if isinstance(ra[0], str):
+            # When strings have no embedded unit, fall back to the column's angle unit
+            # or the selected unit dropdown.
+            _unit_name_map = {
+                'hour minute second': u.hourangle,
+                'degree arcmin arcsec': u.deg,
+            }
+
+            if len(ra) > 0 and isinstance(ra[0], str):
                 try:
                     ra = SkyCoord(ra, 90 * u.deg).ra  # dummy dec, just to parse string
-                except (ValueError, u.UnitTypeError):
+                except u.UnitsError:
+                    col_unit = getattr(ra, 'unit', None)
+                    if col_unit is not None and col_unit.physical_type == 'angle':
+                        ra_unit = col_unit
+                    else:
+                        ra_unit = _unit_name_map.get(
+                            self.col_ra_unit_selected,
+                            u.Unit(self.col_ra_unit_selected or 'deg'),
+                        )
+                    try:
+                        ra = SkyCoord(ra, 90 * u.deg, unit=(ra_unit, u.deg)).ra
+                    except (ValueError, u.UnitsError):
+                        raise ValueError("Could not parse RA column as string coordinates.")
+                except ValueError:
                     raise ValueError("Could not parse RA column as string coordinates.")
-            if isinstance(dec[0], str):
+            if len(dec) > 0 and isinstance(dec[0], str):
                 try:
                     dec = SkyCoord(0 * u.deg, dec).dec  # dummy ra, just to parse string
-                except (ValueError, u.UnitTypeError):
+                except u.UnitsError:
+                    col_unit = getattr(dec, 'unit', None)
+                    if col_unit is not None and col_unit.physical_type == 'angle':
+                        dec_unit = col_unit
+                    else:
+                        dec_unit = _unit_name_map.get(
+                            self.col_dec_unit_selected,
+                            u.Unit(self.col_dec_unit_selected or 'deg'),
+                        )
+                    try:
+                        dec = SkyCoord(0 * u.deg, dec, unit=(u.deg, dec_unit)).dec
+                    except (ValueError, u.UnitsError):
+                        raise ValueError("Could not parse Dec column as string coordinates.")
+                except ValueError:
                     raise ValueError("Could not parse Dec column as string coordinates.")
 
             # append units to RA/Dec, if they weren't loaded in with units or
