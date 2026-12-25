@@ -324,3 +324,86 @@ def test_import_enabled_disabled(deconfigged_helper):
     # selecting the same column for ra and dec disables import, even though x/y is valid
     importer.col_dec.selected = 'ra'
     assert len(importer._obj.import_disabled_msg) > 0
+
+
+@pytest.mark.parametrize('has_col_unit', [False, True])
+def test_string_decimal_coords_roundtrip_ecsv(deconfigged_helper, tmp_path, has_col_unit):
+    """
+    Regression test for #4000: re-importing an ECSV catalog whose RA/Dec columns
+    are unitless decimal strings should use the column's angle unit (if present)
+    or the selected unit dropdown instead of raising UnitsError.
+    """
+    ra_vals = [150.123, 150.456]
+    dec_vals = [2.123, -2.456]
+    tab_cls = Table if has_col_unit else QTable
+    tab = tab_cls({
+        'Right Ascension (degrees)': [str(v) for v in ra_vals],
+        'Declination (degrees)': [str(v) for v in dec_vals],
+    })
+    if has_col_unit:
+        tab['Right Ascension (degrees)'].unit = u.deg
+        tab['Declination (degrees)'].unit = u.deg
+
+    ecsv_path = tmp_path / 'catalog_export.ecsv'
+    tab.write(ecsv_path, format='ascii.ecsv', overwrite=True)
+
+    reloaded = tab_cls.read(ecsv_path)
+    ldr = deconfigged_helper.loaders['object']
+    ldr.object = reloaded
+    ldr.format = 'Source Catalog'
+    importer = ldr.importer
+
+    out = importer.output
+    assert_allclose(out['Right Ascension (degrees)'].to_value(u.deg), ra_vals)
+    assert_allclose(out['Declination (degrees)'].to_value(u.deg), dec_vals)
+
+
+def test_string_sexagesimal_coords(deconfigged_helper):
+    """Colon-separated sexagesimal strings should respect the selected unit dropdown."""
+    tab = QTable({
+        'ra': ['10:00:00', '12:30:00'],
+        'dec': ['+20:00:00', '-10:30:00'],
+    })
+    ldr = deconfigged_helper.loaders['object']
+    ldr.object = tab
+    ldr.format = 'Source Catalog'
+    importer = ldr.importer
+    importer._obj.col_ra_unit.selected = 'hour minute second'
+    importer._obj.col_dec_unit.selected = 'degree arcmin arcsec'
+
+    out = importer.output
+    assert_allclose(out['ra'].to_value(u.deg), [150.0, 187.5])
+    assert_allclose(out['dec'].to_value(u.deg), [20.0, -10.5])
+
+
+def test_string_embedded_unit_coords(deconfigged_helper):
+    """Strings with embedded angle units should preserve those units."""
+    tab = QTable({
+        'ra': ['10h00m00s', '12h30m00s'],
+        'dec': ['+20d00m00s', '-10d30m00s'],
+    })
+    ldr = deconfigged_helper.loaders['object']
+    ldr.object = tab
+    ldr.format = 'Source Catalog'
+    importer = ldr.importer
+
+    out = importer.output
+    assert_allclose(out['ra'].to_value(u.deg), [150.0, 187.5])
+    assert_allclose(out['dec'].to_value(u.deg), [20.0, -10.5])
+
+
+@pytest.mark.parametrize('ra_val, dec_val, match', [
+    ('not_an_angle', '+20:00:00', "Could not parse RA column as string coordinates"),
+    ('10h00m00s', 'not_an_angle', "Could not parse Dec column as string coordinates"),
+])
+def test_invalid_string_coords_raise_value_error(deconfigged_helper, ra_val, dec_val, match):
+    """Invalid string coordinates should still raise a clear ValueError."""
+    tab = QTable({
+        'ra': [ra_val],
+        'dec': [dec_val],
+    })
+    ldr = deconfigged_helper.loaders['object']
+    with pytest.raises(ValueError, match=match):
+        ldr.object = tab
+        ldr.format = 'Source Catalog'
+        _ = ldr.importer.output
