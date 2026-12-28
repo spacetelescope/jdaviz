@@ -39,7 +39,7 @@ from jdaviz.core.tools import ICON_DIR
 from jdaviz.core.user_api import PluginUserApi
 from jdaviz.core.helpers import _next_subset_num
 from jdaviz.utils import (MultiMaskSubsetState, _chain_regions, data_has_valid_wcs,
-                          _get_celestial_wcs)
+                          get_spatial_wcs)
 from jdaviz.core.unit_conversion_utils import spectral_unit_conversion
 
 from jdaviz.configs.default.plugins.subset_tools import utils
@@ -1432,7 +1432,7 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
                         if has_wcs:
                             wcs = data.coords
                             if getattr(wcs, 'world_n_dim', None) == 3:
-                                wcs = _get_celestial_wcs(wcs)
+                                wcs = get_spatial_wcs(wcs)
                             region = region.to_sky(wcs)
                         else:
                             bad_regions.append((region, 'Pixel region provided but data '
@@ -1455,7 +1455,7 @@ class SubsetTools(PluginTemplateMixin, LoadersMixin):
                                             CircleAnnulusPixelRegion, CircleAnnulusSkyRegion))):
                         try:
                             if getattr(data.coords, 'world_n_dim', None) == 3:
-                                data_wcs = _get_celestial_wcs(data.coords)
+                                data_wcs = get_spatial_wcs(data.coords)
                                 state = regions2roi(region, wcs=data_wcs)
                             else:
                                 state = regions2roi(region, wcs=data.coords)

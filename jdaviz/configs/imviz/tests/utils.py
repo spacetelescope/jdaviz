@@ -6,12 +6,13 @@ from astropy.coordinates import ICRS
 from astropy.io import fits
 from astropy.modeling import models
 from astropy.nddata import NDData
+from astropy.table import Table
 from astropy.wcs import WCS
 from gwcs import coordinate_frames as cf, wcs as gwcs_wcs
 
 __all__ = ['_image_hdu_nowcs', '_image_hdu_wcs', '_image_nddata_wcs',
            'BaseImviz_WCS_NoWCS', 'BaseDeconfiggedImage_WCS_WCS',
-           'BaseImviz_WCS_GWCS', 'BaseImviz_GWCS_GWCS']
+           'BaseImviz_WCS_GWCS', 'BaseImviz_GWCS_GWCS', 'make_4gaussians_image']
 
 
 def _image_hdu_nowcs(arr=np.ones((10, 10)), name='SCI'):
@@ -290,3 +291,35 @@ def create_wfi_image_model(image_shape=(20, 10), **kwargs):
     # introduce synthetic gwcs:
     model.meta.wcs = create_example_gwcs(image_shape)
     return model
+
+
+def make_4gaussians_image():
+    """
+    Make an example image of four 2D Gaussians plus a constant
+    background of 5 and Gaussian noise with a standard deviation of 5.
+
+    The pixel values are the same as those of the deprecated
+    ``photutils.datasets.make_4gaussians_image`` function, which some
+    tests compare against fixed values.
+
+    Returns
+    -------
+    data : `~numpy.ndarray`
+        The image, with shape (100, 200).
+    """
+    try:
+        from photutils.simulation import make_image
+    except ImportError:  # photutils < 3.2
+        from photutils.datasets import make_model_image as make_image
+
+    params = Table({'amplitude': [50, 70, 150, 210],
+                    'x_mean': [160, 25, 150, 90],
+                    'y_mean': [70, 40, 25, 60],
+                    'x_stddev': [15.2, 5.1, 3.0, 8.1],
+                    'y_stddev': [2.6, 2.5, 3.0, 4.7],
+                    'theta': np.radians([145.0, 20.0, 0.0, 60.0])})
+    data = make_image((100, 200), models.Gaussian2D(), params,
+                      x_name='x_mean', y_name='y_mean')
+    data += 5.0
+    data += np.random.default_rng(0).normal(0.0, 5.0, data.shape)
+    return data

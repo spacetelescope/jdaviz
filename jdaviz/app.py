@@ -56,7 +56,7 @@ from jdaviz.core.spectral_line_layers import is_spectral_line_table
 from jdaviz.core.tools import ICON_DIR
 from jdaviz.utils import (SnackbarQueue, alpha_index, alpha_index_to_int, data_has_valid_wcs,
                           layer_is_table_data, layer_is_2d_spectrum, MultiMaskSubsetState,
-                          _wcs_only_label, _get_celestial_wcs)
+                          _wcs_only_label, get_spatial_wcs)
 from jdaviz.core.custom_units_and_equivs import SPEC_PHOTON_FLUX_DENSITY_UNITS, enable_spaxel_unit
 from jdaviz.core.viewer_layout import (ViewerLayoutError, add_viewer, remove_viewer,
                                        rename_viewer, validate_and_normalize)
@@ -362,9 +362,9 @@ class ApplicationState(State):
     layer_icons = DictCallbackProperty({}, docstring="Indexed icons (letters) for layers across the app")  # noqa
 
     # PRs to add to changelog when removing dev_spectral_lines dev-flag:
-    # line list database loader: #4305, #4314, #4319, #4386, #4401
+    # line list database loader: #4305, #4314, #4319, #4330, #4386, #4401, #4619, #4620
     # - Add consolidated emission line list and ability to query database in API. [#4314, 4330]
-    # - line list plugin: #4375
+    # line list plugin: #4375
     # - plotting spectral lines: #4475
     dev_spectral_lines = CallbackProperty(
         False, docstring='Whether to enable developer mode for the Spectral Lines plugin')
@@ -1175,8 +1175,8 @@ class PrivateApplication(VuetifyTemplate, HubListener):
 
         # If 3D spectral coords, extract celestial WCS
         if (getattr(parent_data.coords, 'world_n_dim', None) == 3
-                and _get_celestial_wcs(parent_data.coords)):
-            return _get_celestial_wcs(parent_data.coords)
+                and get_spatial_wcs(parent_data.coords)):
+            return get_spatial_wcs(parent_data.coords)
         # If 2D coords, return as is
         elif getattr(parent_data.coords, 'world_n_dim', None) == 2:
             return parent_data.coords

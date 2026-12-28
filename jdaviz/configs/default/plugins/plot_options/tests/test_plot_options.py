@@ -7,9 +7,8 @@ import glue_jupyter
 import matplotlib
 from numpy.testing import assert_allclose
 from packaging.version import Version
-from photutils.datasets import make_4gaussians_image
 from regions import CirclePixelRegion, PixCoord
-from jdaviz.configs.imviz.tests.utils import _image_hdu_wcs
+from jdaviz.configs.imviz.tests.utils import _image_hdu_wcs, make_4gaussians_image
 
 from jdaviz.configs.default.plugins.plot_options.plot_options import SplineStretch
 
