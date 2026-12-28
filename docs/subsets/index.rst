@@ -58,6 +58,8 @@ Or programmatically via the API:
     st = jd.plugins['Subset Tools']
     st.import_region(region)
 
+You can also load them via the loaders API, see :ref:`loaders-format-subset` for more information.
+
 You can also choose the operation that will be applied by the selector tool
 (``replace``, ``add``, ``and``, ``xor``, or ``remove``).
 

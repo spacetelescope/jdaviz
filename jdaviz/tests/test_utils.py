@@ -7,8 +7,14 @@ import ipywidgets.widgets.widget as _widget_mod
 from comm import DummyComm
 
 import pytest
+from astropy.coordinates import ICRS
 from astropy.io import fits
 from astropy.units.quantity import Quantity
+from astropy.modeling import models
+import astropy.units as u
+from astropy.wcs import WCS
+from gwcs import WCS as GWCS
+from gwcs import coordinate_frames as cf
 
 from jdaviz.configs.imviz.plugins.parsers import HAS_ROMAN_DATAMODELS
 from jdaviz.core.loaders import SpectrumImporter
@@ -17,7 +23,7 @@ from jdaviz.utils import (alpha_index, download_uri_to_path,
                           has_wildcard, wildcard_match, _clean_data_for_hash,
                           create_data_hash, parallelize_calculation,
                           in_ra_comps, in_dec_comps,
-                          suppress_widget_comms, SnackbarQueue)
+                          suppress_widget_comms, SnackbarQueue, get_spatial_wcs)
 from jdaviz.core.events import SnackbarMessage
 
 
@@ -548,3 +554,38 @@ class TestSnackbarQueue:
         self._put('suppressed')
         assert self.history_texts == ['suppressed']
         assert not self.state.snackbar['show']
+
+
+class TestGetSpatialWCS:
+
+    def test_2d_wcs(self):
+        wcs = WCS(naxis=2)
+        wcs.wcs.ctype = ['RA---TAN', 'DEC--TAN']
+        assert get_spatial_wcs(wcs) is wcs
+
+    def test_3d_wcs(self):
+        wcs = WCS(naxis=3)
+        wcs.wcs.ctype = ['RA---TAN', 'DEC--TAN', 'WAVE']
+        spatial_wcs = get_spatial_wcs(wcs)
+        assert list(spatial_wcs.wcs.ctype) == ['RA---TAN', 'DEC--TAN']
+
+    def test_2d_gwcs(self):
+        gwcs = GWCS([(cf.Frame2D(name='detector'), models.Pix2Sky_TAN()),
+                     (cf.CelestialFrame(reference_frame=ICRS(), name='sky'), None)])
+        assert get_spatial_wcs(gwcs) is gwcs
+
+    def test_3d_gwcs(self):
+        celestial = ((models.Scale(1e-4) & models.Scale(1e-4)) | models.Pix2Sky_TAN() |
+                     models.RotateNative2Celestial(150, 2, 180))
+        detector = cf.CoordinateFrame(naxes=3, axes_type=('SPATIAL', 'SPATIAL', 'SPECTRAL'),
+                                      axes_order=(0, 1, 2), unit=(u.pix,) * 3, name='detector')
+        world = cf.CompositeFrame([
+            cf.CelestialFrame(reference_frame=ICRS(), axes_order=(0, 1), unit=(u.deg, u.deg)),
+            cf.SpectralFrame(axes_order=(2,), unit=(u.um,))])
+        gwcs = GWCS([(detector, celestial & models.Identity(1)), (world, None)])
+        gwcs.bounding_box = ((-0.5, 9.5),) * 3
+
+        spatial_wcs = get_spatial_wcs(gwcs)
+        assert spatial_wcs.naxis == 2
+        assert (spatial_wcs.pixel_to_world(3, 4)
+                .separation(gwcs.pixel_to_world(3, 4, 0)[0]) < 1 * u.mas)

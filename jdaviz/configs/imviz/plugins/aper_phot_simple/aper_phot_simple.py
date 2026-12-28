@@ -30,7 +30,7 @@ from jdaviz.core.unit_conversion_utils import (is_unit_per_solid_angle,
                                                spectral_unit_conversion,
                                                squared_flux_unit_conversions)
 from jdaviz.core.user_api import PluginUserApi
-from jdaviz.utils import PRIHDR_KEY, _get_celestial_wcs
+from jdaviz.utils import PRIHDR_KEY, get_spatial_wcs
 from .aper_phot_plots import _curve_of_growth, _radial_profile
 
 __all__ = ['SimpleAperturePhotometry']
@@ -647,7 +647,7 @@ class SimpleAperturePhotometry(PluginTemplateMixin, ApertureSubsetSelectMixin,
             # fall back to the first slice if the slice index cannot be determined
             slice_ind = self._cube_slice_ind if self._cube_slice_ind is not None else 0
             comp_data = self._cube_slice_data(comp, spectral_axis_index, slice_ind)
-            w = _get_celestial_wcs(data.coords)
+            w = get_spatial_wcs(data.coords)
         else:  # 2D image
             comp_data = comp.data  # ny, nx
             w = data.coords
@@ -946,7 +946,15 @@ class SimpleAperturePhotometry(PluginTemplateMixin, ApertureSubsetSelectMixin,
             # arrays and no unit handling applies downstream
             img_unit = None
 
-        phot_aperstats = ApertureStats(comp_data, aperture, wcs=data.coords, local_bkg=bg)
+        # ApertureStats requires a 2D celestial WCS. The 3D WCS of a cube does
+        # not describe the 2D slice and is not needed for a pixel aperture.
+        # TODO: When WCS linking is enabled for cubes, the aperture may be a
+        # sky aperture. Pass the 2D celestial WCS of the slice here, e.g.,
+        # HighLevelWCSWrapper(SlicedLowLevelWCS(data.coords, slices)), which
+        # works for both FITS WCS and GWCS. The slices are in array order.
+        # Check that the pixel axes match the orientation of comp_data.
+        phot_wcs = None if self.is_cube else data.coords
+        phot_aperstats = ApertureStats(comp_data, aperture, wcs=phot_wcs, local_bkg=bg)
 
         # Some cols excluded, add back as needed
         columns = ('id', 'sum', 'sum_aper_area', 'min', 'max', 'mean',

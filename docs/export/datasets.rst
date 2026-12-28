@@ -36,10 +36,10 @@ and manipulate within the app.
 
 Each dataset is wrapped in a specialized data API object depending on the data type:
 
-- :class:`~jdaviz.core.user_api.SpectralDataApi`: For 1D and 2D spectra (Specviz, Specviz2D)
-- :class:`~jdaviz.core.user_api.SpatialDataApi`: For 2D images (Imviz)
-- :class:`~jdaviz.core.user_api.SpectralSpatialDataApi`: For 3D cubes (Cubeviz, Mosviz)
-- :class:`~jdaviz.core.user_api.TemporalSpatialDataApi`: For ramp data (Rampviz)
+- :class:`~jdaviz.core.user_api.SpectralDataApi`: For 1D and 2D spectra 
+- :class:`~jdaviz.core.user_api.SpatialDataApi`: For 2D images
+- :class:`~jdaviz.core.user_api.SpectralSpatialDataApi`: For 3D cubes
+- :class:`~jdaviz.core.user_api.TemporalSpatialDataApi`: For ramp data
 - :class:`~jdaviz.core.user_api.DataApi`: Base class, used as fallback
 
 All data API objects provide common methods for working with your data.

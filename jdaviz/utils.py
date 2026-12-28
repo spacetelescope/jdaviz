@@ -6,6 +6,7 @@ import warnings
 from collections import deque
 from comm import DummyComm
 from contextlib import contextmanager
+from inspect import signature
 import ipywidgets.widgets.widget as _widget_mod
 from urllib.parse import urlparse
 import fnmatch
@@ -395,6 +396,71 @@ def data_has_valid_wcs(data, ndim=None):
     if ndim is not None:
         status = status and data.coords.world_n_dim == ndim
     return status
+
+
+def get_spatial_wcs(coords):
+    """Return the 2D spatial (celestial) WCS of ``coords``.
+
+    Parameters
+    ----------
+    coords : WCS-like or `None`
+        WCS compatible with APE 14.
+
+    Returns
+    -------
+    wcs : WCS-like or `None`
+        The 2D spatial WCS, depending on the input:
+
+        * 2D WCS (any type): returned as-is, with no conversion.
+        * 3D FITS `~astropy.wcs.WCS` with celestial axes (e.g., a spectral cube):
+          the celestial sub-WCS, ``coords.celestial``.
+        * 3D GWCS with spatial (``pos.*``) world axes: a FITS SIP approximation
+          of the celestial part, from ``to_fits_sip``. The fit is cached on the
+          GWCS object, so it only runs once per WCS.
+
+        `None` if ``coords`` is `None`, has no ``pixel_to_world``, has no
+        spatial axes, or the GWCS approximation cannot be computed.
+    """
+    # no usable WCS
+    if coords is None or not hasattr(coords, 'pixel_to_world'):
+        return None
+
+    # already 2D: treat as spatial and return unchanged (a 2D GWCS stays a GWCS)
+    if getattr(coords, 'pixel_n_dim', None) == 2:
+        return coords
+
+    # 3D FITS WCS (e.g., spectral cube): drop the spectral axis
+    if isinstance(coords, WCS) and coords.naxis == 3 and coords.has_celestial:
+        return coords.celestial
+
+    # 3D GWCS with spatial axes: GWCS can't be sliced like a FITS WCS,
+    # so fit a FITS SIP approximation of its celestial part
+
+    # if we already have a computed wcs, return this
+    spatial_wcs = getattr(coords, '_jdaviz_celestial_wcs', None)
+    if spatial_wcs is not None:
+        return spatial_wcs
+
+    if (isinstance(coords, gwcs) and type(coords) is not SpectralGWCS and
+            getattr(coords, 'pixel_n_dim', None) == 3 and
+            any((t or '').startswith('pos.') for t in coords.world_axis_physical_types)):
+
+        bounding_box = None
+        if coords.bounding_box is None:
+            # to_fits_sip requires a bounding box; derive one from the pixel shape
+            # (set on the WCS-only orientation layers of cubes) if available
+            if coords.pixel_shape is None:
+                return None
+            bounding_box = tuple((-0.5, n - 0.5) for n in coords.pixel_shape)
+        spatial_wcs = WCS(coords.to_fits_sip(bounding_box=bounding_box))
+
+        # cache result, the fit is expensive and this is called frequently on mouseover
+        coords._jdaviz_celestial_wcs = spatial_wcs
+
+        return spatial_wcs
+
+    # 1D/spectral-only WCS, 3D WCS without celestial axes, or unsupported type
+    return None
 
 
 def layer_is_table_data(layer):
@@ -1397,10 +1463,10 @@ def _register_random_cmap(
     contains more than 10,000 labels, adjust the `ncolors`
     kwarg to ensure uniqueness.
     """
-    if PHOTUTILS_GE_3:
-        cmap = make_random_cmap(n_colors=ncolors, seed=seed)
-    else:
-        cmap = make_random_cmap(ncolors=ncolors, seed=seed)
+    # photutils 3.0 renamed ncolors to n_colors, and 3.2 renamed seed to rng
+    ncolors_name = 'n_colors' if PHOTUTILS_GE_3 else 'ncolors'
+    seed_name = 'rng' if 'rng' in signature(make_random_cmap).parameters else 'seed'
+    cmap = make_random_cmap(**{ncolors_name: ncolors, seed_name: seed})
     cmap.colors[0] = bkg_color + [bkg_alpha]
     cmap.name = cmap_name
     glue_colormaps.add(cmap_name, cmap)
@@ -1417,17 +1483,6 @@ def _hex_for_cmap(cmap):
 
 
 cmap_samples = {cmap[1].name: _hex_for_cmap(cmap[1]) for cmap in glue_colormaps.members}
-
-
-def _get_celestial_wcs(wcs):
-    """ If `wcs` has a celestial component return that, otherwise return None """
-    if isinstance(wcs, gwcs) and not type(wcs) is SpectralGWCS:
-        data_wcs = WCS(wcs.to_fits_sip())
-    elif isinstance(wcs, WCS):
-        data_wcs = getattr(wcs, 'celestial', None)
-    else:
-        return None
-    return data_wcs
 
 
 def closest_point_on_segment(px, py, x1, y1, x2, y2):

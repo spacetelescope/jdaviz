@@ -6,11 +6,17 @@ New Features
 
 - Allow pulling coordinates from metadata for astroquery and VO search. [#4571]
 
+- Consolidate table viewer header into toolbar. [#4635]
+
 Mosviz
 ^^^^^^
 
 API Changes
 -----------
+- `get_regions` now uses global display units by default. If this is not desired,
+  `use_display_units` can be set to `False`. [#4577]
+
+- The viewer area is now rendered by Jdaviz's own viewer layout component instead of Golden Layout. [#4460]
 
 Mosviz
 ^^^^^^
@@ -24,7 +30,25 @@ Mosviz
 Other Changes and Additions
 ---------------------------
 
-5.1.1 (unreleased)
+
+5.1.2 (unreleased)
+==================
+
+Bug Fixes
+---------
+
+- Clear the viewer toolbar highlight when the active subset is deleted. [#4621]
+
+- Fix data-layer hover effect in viewer data-menus. [#4617]
+
+- Fix some linked hover indicator interactions between 2D and 1D spectrum viewers when
+  multiple 1D spectra are plotted. [#4633]
+
+Mosviz
+^^^^^^
+
+
+5.1.1 (2026-12-11)
 ==================
 
 Bug Fixes
@@ -51,6 +75,11 @@ Bug Fixes
 - Add ability for loaders to load region.Region subsets. [#4588]
 
 - Bump solara pin to fix sidebar tray width when running in the solara context. [#4593]
+
+- Small documentation improvements including extra cheatsheeet examples. [#4599]
+
+- Fix loaders for Roman data models and ASDF files. [#4582]
+
 
 Mosviz
 ^^^^^^

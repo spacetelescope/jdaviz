@@ -75,7 +75,7 @@ from jdaviz.utils import (
     get_subset_type, is_wcs_only, is_not_wcs_only, wcs_is_spectral,
     _wcs_only_label, layer_is_not_dq as utils_layer_is_not_dq,
     wildcard_match, layer_is_dq as utils_layer_is_dq, _is_image_spatial_subset,
-    _get_celestial_wcs
+    get_spatial_wcs
 )
 
 
@@ -3867,7 +3867,7 @@ class ApertureSubsetSelect(SubsetSelect):
                 wcs = getattr(viewer.state.reference_data, 'coords', None)
                 if getattr(wcs, 'world_n_dim', None) == 3:
                     # sky region to_pixel requires only the celestial axes of a cube WCS
-                    wcs = _get_celestial_wcs(wcs)
+                    wcs = get_spatial_wcs(wcs)
                 if wcs is None:
                     validity = {'is_aperture': False,
                                 'aperture_message': 'invalid wcs'}

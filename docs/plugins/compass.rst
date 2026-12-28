@@ -36,15 +36,11 @@ API Access
 
 .. code-block:: python
 
-    plg = imviz.plugins['Compass']
+    import jdaviz as jd
+    plg = jd.plugins['Compass']
     plg.show = True  # Display compass
     plg.show = False  # Hide compass
 
 .. plugin-api-refs::
    :module: jdaviz.configs.imviz.plugins.compass.compass
    :class: Compass
-
-See Also
-========
-
-* :ref:`imviz-compass` - Imviz compass documentation

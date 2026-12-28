@@ -50,7 +50,7 @@ jobs:
       run: pip install pysiaf
 
     - name: Install jdaviz
-      run: pip install ".[test,qt]"
+      run: pip install ".[test,qt,roman,strauss]"
 
     - name: Install pyinstaller
       # see https://github.com/erocarrera/pefile/issues/420 for performance issues on
@@ -92,14 +92,14 @@ jobs:
       run: (cd standalone; touch pytest.ini; JUPYTER_PLATFORM_DIRS=1 pytest test_standalone.py --video=on)
 
     - name: Upload Test artifacts
-      if: github.event_name != 'pull_request'
+      if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: test-results-${{ contains(matrix.os, 'windows') && 'windows' || 'ubuntu' }}
         path: standalone/test-results
 
     - name: Upload jdaviz standalone (non-OSX)
-      if: github.event_name != 'pull_request'
+      if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: jdaviz-standalone-${{ contains(matrix.os, 'windows') && 'windows' || 'ubuntu' }}
@@ -136,7 +136,7 @@ jobs:
       run: pip install pysiaf
 
     - name: Install jdaviz
-      run: pip install ".[test,qt]"
+      run: pip install ".[test,qt,roman,strauss]"
 
     - name: Install pyinstaller
       run: pip install "pyinstaller"
