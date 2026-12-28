@@ -96,9 +96,6 @@ def sync_spectral_line_components(app, source):
             for viewer in defaultcomp_layers + addlcomp_layers:
                 if hasattr(viewer, '_sync_spectral_line_links'):
                     app.add_data_to_viewer(viewer.reference, data.label)
-        if not columns:
-            for viewer in defaultcomp_layers:
-                app.remove_data_from_viewer(viewer.reference, source.label)
     finally:
         source._syncing_spectral_line_components = False
 
