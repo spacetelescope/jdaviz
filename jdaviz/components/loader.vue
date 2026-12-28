@@ -199,7 +199,7 @@ export default {
       success_dismissed: false
     }
   },
-  props: ['title', 'description', 'link', 'popout_button', 'spinner',
+  props: ['title', 'link', 'popout_button', 'spinner',
           'parsed_input_is_empty', 'parsed_input_not_resolvable_message',
           'parsed_input_is_query', 'treat_table_as_query',
           'can_filter_science', 'limit_to_science_products',
