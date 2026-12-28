@@ -238,8 +238,12 @@ class Spectrum1DViewer(JdavizProfileView, WithSliceIndicator):
         Create and return a SpectralLine mark for a table row.
         This centralizes construction to prevent duplicating SpectralLine(...) calls.
         """
+        # SpectralLine interprets the rest value in the current display unit,
+        # which can differ from the spectrum's native unit.
+        rest_value = spectral_unit_conversion(line['rest'].to_value(plot_units),
+                                              plot_units, self.state.x_display_unit)
         return SpectralLine(self,
-                            line['rest'].to_value(plot_units),
+                            rest_value,
                             redshift,
                             name=line["linename"],
                             table_index=line["name_rest"],
