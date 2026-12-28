@@ -170,19 +170,15 @@ def test_link_type_autocoord(imviz_helper):
     # Use Viewer mode so that link-type changes trigger auto-centering
     vo_ldr.search_input.selected = "Viewer"
     vo_ldr.viewer.selected = "imviz-0"
-    vo_ldr.center_on_data()
+    # when aligned by pixels, the center comes from the WCS of the top visible layer (has_wcs_2)
     ra_str, dec_str = vo_ldr.source.split()
-    np.testing.assert_allclose(float(ra_str), 284.2101962057667)
-    np.testing.assert_allclose(float(dec_str), 32.23616603681311)
+    np.testing.assert_allclose(float(ra_str), 137.50586745)
+    np.testing.assert_allclose(float(dec_str), -20.81958246)
 
     imviz_helper.plugins["Orientation"].align_by = "WCS"
 
-    ra_str, dec_str = vo_ldr.source.split()
-
-    # Large absolute tolerances due to WCS center coordinate bug (see issue 3225)
-    # Truth values may need to be reevaluated
-    np.testing.assert_allclose(float(ra_str), 239.18585, atol=30)
-    np.testing.assert_allclose(float(dec_str), -9.905948925234416, atol=30)
+    expected = vo_ldr.viewer.selected_obj._get_center_skycoord()
+    assert SkyCoord(vo_ldr.source, unit='deg').separation(expected) < 1 * u.mas
 
 
 def test_vo_catalog_query_routes_to_query_catalog(deconfigged_helper):

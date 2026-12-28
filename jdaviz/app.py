@@ -176,6 +176,7 @@ custom_components = {'j-tooltip': 'components/tooltip.vue',
                      'j-about-menu': 'components/about_menu.vue',
                      'j-custom-toolbar-toggle': 'components/custom_toolbar_toggle.vue',
                      'j-loader-banner-messages': 'components/loader_banner_messages.vue',
+                     'j-cone-search-viewer': 'components/cone_search_viewer.vue',
                      'loader-import-button': 'components/loader_import_button.vue',
                      'plugin-previews-temp-disabled': 'components/plugin_previews_temp_disabled.vue',  # noqa
                      'plugin-table': 'components/plugin_table.vue',
