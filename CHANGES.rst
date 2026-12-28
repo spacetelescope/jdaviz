@@ -8,7 +8,7 @@ New Features
 
 - Consolidate table viewer header into toolbar. [#4635]
 
-- Add 'Learn More' links to the loaders, currently in use for astroquery and VO search. [#]
+- Add 'Learn More' links to the loaders. [#]
 
 Mosviz
 ^^^^^^
@@ -42,9 +42,6 @@ Bug Fixes
 - Clear the viewer toolbar highlight when the active subset is deleted. [#4621]
 
 - Fix data-layer hover effect in viewer data-menus. [#4617]
-
-- Fix some linked hover indicator interactions between 2D and 1D spectrum viewers when
-  multiple 1D spectra are plotted. [#4633]
 
 Mosviz
 ^^^^^^
