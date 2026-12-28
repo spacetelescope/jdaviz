@@ -380,8 +380,13 @@ def test_load_staged_lines_end_to_end(deconfigged_helper):
     ldr.load()
 
     dc = deconfigged_helper._app.data_collection
-    assert len(dc) == 1
-    data = dc[0]
+    assert len(dc) == 2
+    data = next(item for item in dc if item.meta.get('_importer') == 'SpectralLinesImporter')
+    component = next(item for item in dc if item.meta.get('_importer') == 'SpectralLinesComponent')
+    assert component.meta['_spectral_line_source'] == data.uuid
+    assert component.meta['_spectral_line_component'] == 'default'
+    assert component.shape == data.shape
+    assert (component['observed wavelength:default'] == data['rest wavelength']).all()
     labels = [str(c) for c in data.main_components]
     assert "linename" in labels
     assert "rest wavelength" in labels
@@ -399,3 +404,4 @@ def test_load_staged_lines_end_to_end(deconfigged_helper):
     # data is displayed in a table viewer
     tv = deconfigged_helper.viewers["Spectral Line Table"]
     assert len(tv._obj.glue_viewer.layers) == 1
+    assert tv._obj.glue_viewer.layers[0].layer is data
