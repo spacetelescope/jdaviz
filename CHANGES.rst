@@ -8,6 +8,8 @@ New Features
 
 - Consolidate table viewer header into toolbar. [#4635]
 
+- Add 'Learn More' links to the loaders, currently in use for astroquery and VO search. [#]
+
 Mosviz
 ^^^^^^
 

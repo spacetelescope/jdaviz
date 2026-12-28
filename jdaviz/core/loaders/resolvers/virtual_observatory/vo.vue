@@ -1,6 +1,7 @@
 <template>
   <j-loader
     title="Virtual Observatory"
+    link="https://jdaviz.readthedocs.io/en/stable/loaders/sources/virtual_observatory.html"
     :popout_button="popout_button"
     :spinner="spinner"
     :spinner_success_message="spinner_success_message"
