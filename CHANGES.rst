@@ -39,6 +39,9 @@ Bug Fixes
 
 - Fix data-layer hover effect in viewer data-menus. [#4617]
 
+- Fix some linked hover indicator interactions between 2D and 1D spectrum viewers when
+  multiple 1D spectra are plotted. [#4633]
+
 Mosviz
 ^^^^^^
 
