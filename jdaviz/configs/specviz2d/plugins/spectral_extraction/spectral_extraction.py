@@ -1221,6 +1221,10 @@ class SpectralExtraction2D(PluginTemplateMixin):
                                          open_data_menu_if_empty=False)
                 self.ext_add_results.viewer = viewer_ref
 
+            extracted_from = (self.ext_dataset.selected if self.ext_dataset.selected !=
+                              'From Plugin' else self.bg_dataset.selected)
+            spectrum.meta['extracted_from'] = extracted_from
+
             self.ext_add_results.add_results_from_plugin(spectrum,
                                                          format='1D Spectrum',
                                                          replace=False)
