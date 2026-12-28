@@ -23,10 +23,6 @@ Mosviz
 
 Bug Fixes
 ---------
-- Fix issue where the selected radius unit for some Astroquery searches was not preserved. [#4638]
-
-- Fix issues with VO service specifications including FOV measures (radius vs diameter)
-  and data format strings required for the query. [#4638]
 
 Mosviz
 ^^^^^^
@@ -47,6 +43,11 @@ Bug Fixes
 
 - Fix some linked hover indicator interactions between 2D and 1D spectrum viewers when
   multiple 1D spectra are plotted. [#4633]
+
+- Fix issue where the selected radius unit for some Astroquery searches was not preserved. [#4638]
+
+- Fix issues with VO service specifications including FOV measures (radius vs diameter)
+  and data format strings required for the query. [#4638]
 
 Mosviz
 ^^^^^^
