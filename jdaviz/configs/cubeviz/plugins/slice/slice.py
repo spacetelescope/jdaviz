@@ -261,8 +261,10 @@ class BaseSlicePlugin(PluginTemplateMixin, ViewerSelectMixin):
 
     def _on_refdata_change(self, msg):
         # glue resets the slices of a viewer when its reference data changes (e.g. when
-        # selecting a different orientation layer), so re-apply the current slice value
-        if isinstance(msg.viewer, WithSliceSelection):
+        # selecting a different orientation layer), so re-apply the current slice value.
+        # Multiple slice plugins can coexist (spectral, ramp, lcviz's time selector), so only
+        # act on viewers controlled by this plugin.
+        if msg.viewer in self.slice_selection_viewers:
             msg.viewer.slice_value = self.value
 
     def _on_select_slice_message(self, msg):
