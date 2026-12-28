@@ -537,7 +537,7 @@ class MOSImporter(BaseImporterToDataCollection):
                 **kwargs})
             if product_type == 'catalog':
                 id_columns = {name.lower(): name for name in importer.input_as_table.colnames}
-                for name in ('label', 'id', 'source_id', 'sourceid'):
+                for name in ('id', 'source_id', 'sourceid', 'label'):
                     if name in id_columns:
                         importer.col_id.selected = id_columns[name]
                         break
