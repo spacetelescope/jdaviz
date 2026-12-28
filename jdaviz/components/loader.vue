@@ -18,6 +18,8 @@
 
     <v-card flat>
       <v-card-title v-if="!hide_resolver" class="headline" color="primary" primary-title style="display: flex; align-items: flex-start; width: 100%">
+        <!-- Use flex here to avoid bumping against the popout button if we add short subtitle/descriptions
+        to the j-docs-link component in the future -->
         <div style="flex: 1; min-width: 0; white-space: normal; hyphens: manual">
           {{title}}
           <div v-if="link">
