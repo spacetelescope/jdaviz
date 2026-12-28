@@ -1170,6 +1170,14 @@ class TestTableViewerViewerDataColumns:
         # and is visible in the second table viewer too
         assert self.image_col in [c.label for c in table2.widget_table.data.components]
 
+        # A selection in one table must not overwrite another table's active row.
+        self.table_viewer.widget_table.checked = [0]
+        assert self._visible(self.image_viewer) == {self.img_b}
+        table2.widget_table.checked = [1]
+        assert self._visible(self.image_viewer) == {self.img_a}
+        assert list(self.catalog_data.get_component(self.image_col).data)[:2] == [
+            (self.img_b,), (self.img_a,)]
+
         # clicking in the second table viewer drives the image viewer
         table2.widget_table.checked = [0]
         assert self._visible(self.image_viewer) == {self.img_b}
