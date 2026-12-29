@@ -15,6 +15,14 @@ import hashlib
 import multiprocessing as mp
 from joblib import Parallel, delayed
 
+from astropy.coordinates.name_resolve import NameResolveError
+import errno
+from http.client import responses
+from requests import exceptions as request_errors
+import socket
+import ssl
+from urllib3 import exceptions as urllib3_errors
+
 import asdf
 import fsspec
 import numpy as np
@@ -1650,3 +1658,50 @@ def find_polygon_mark_with_skewer(px, py, viewer, marks):
         return containing_labels
 
     return None
+
+
+def describe_connection_error(exc):
+    """Return a brief message for the loader, or None for unrelated errors."""
+    network_errors = (ConnectionError, request_errors.ConnectionError,
+                      urllib3_errors.NewConnectionError)
+    timeouts = (TimeoutError, request_errors.Timeout, urllib3_errors.TimeoutError)
+    network_errnos = (errno.ENETDOWN, errno.ENETUNREACH, errno.ENETRESET,
+                      errno.EHOSTDOWN, errno.EHOSTUNREACH)
+
+    network_msg = None
+    seen = set()
+
+    # walk through the exception chain to find the root network-related error
+    while isinstance(exc, Exception) and id(exc) not in seen:
+        seen.add(id(exc))
+
+        if isinstance(exc, NameResolveError) and str(exc).startswith('All Sesame queries failed'):
+            return "Could not reach the Sesame name resolution service"
+
+        if isinstance(exc, request_errors.HTTPError):
+            # TAP sometimes supplies only "Error 503: ..." instead of a response
+            status = getattr(exc.response, 'status_code', None)
+            if status is None and (match := re.match(r'(?:Error )?(\d{3})\b', str(exc))):
+                status = int(match[1])
+            if status in (408, 429) or status in range(500, 600):
+                return f"HTTP {status}: {responses.get(status, 'Server error')}"
+            return None
+
+        if isinstance(exc, socket.gaierror):
+            return "DNS lookup failed"
+
+        if isinstance(exc, (ssl.SSLError, request_errors.SSLError, urllib3_errors.SSLError)):
+            return "SSL connection failed"
+
+        if isinstance(exc, timeouts) and not isinstance(exc, urllib3_errors.NewConnectionError):
+            return "Connection timed out"
+
+        if isinstance(exc, network_errors) or getattr(exc, 'errno', None) in network_errnos:
+            network_msg = "Check your network connection"
+
+        # move down the chain
+        context = None if exc.__suppress_context__ else exc.__context__
+        # PyVO uses `cause` instead of `__cause__` for some exceptions, so we check both
+        exc = exc.__cause__ or getattr(exc, 'cause', None) or context
+
+    return network_msg
