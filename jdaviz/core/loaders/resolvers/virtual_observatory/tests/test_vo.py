@@ -251,7 +251,7 @@ class TestVOQueryPaths:
         errors = [d['text'] for d in vo_ldr.loader_message_items if d['color'] == 'error']
         assert len(errors) == 1 and expected_msg in errors[0]
 
-    def test_coverage_name_resolution_offline(self):
+    def test_name_resolution_offline(self):
         vo_ldr = self.vo_ldr
         vo_ldr.source = 'ThisIsAFakeTarget'
         vo_ldr.resource_filter_coverage = True
