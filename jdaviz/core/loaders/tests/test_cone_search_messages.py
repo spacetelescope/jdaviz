@@ -1,6 +1,7 @@
 import socket
 
 import pytest
+from astropy.coordinates.name_resolve import NameResolveError
 from astropy.table import Table
 from astropy.utils.data import conf as data_conf
 from astroquery.exceptions import TimeoutError as AstroqueryTimeoutError
@@ -74,13 +75,14 @@ class TestConeSearchMessages:
 
         assert ldr.returned_no_results is True
         assert ldr._output is None
-        assert any(text.startswith('The search returned no results')
-                   for text in self._query_msg_texts('error'))
+        message, = self._query_msg_texts('error')
+        assert message.startswith('The search returned no results')
+        assert 'position and search radius' in message
+        assert 'archive may not cover this region' in message
         # the queried archive/resource (when known) is identified in the message
         archive = ldr._query_archive_label.strip()
         if archive:
-            assert any(f'no results from {archive}' in text
-                       for text in self._query_msg_texts('error'))
+            assert f'no results from {archive}' in message
 
     @pytest.mark.parametrize('error, reason', [
         (RuntimeError('service is down'), None),
@@ -131,6 +133,20 @@ class TestConeSearchMessages:
         ldr._loader_message('reported only', color='error', raise_msg=True)
         assert 'reported only' in self._query_msg_texts('error')
 
+    def test_unknown_source_reported(self):
+        ldr = self.ldr
+        ldr.source = 'UnknownTarget'
+
+        def unknown_source():
+            raise NameResolveError(f"Unable to find coordinates for name '{ldr.source}'")
+
+        ldr._source_to_skycoord = unknown_source
+        ldr.query_archive()
+
+        message, = self._query_msg_texts('error')
+        assert ldr.source in message
+        assert message.endswith('Could not resolve the source name.')
+
     def test_unresolvable_source_reported(self):
         """Name resolution failures are reported rather than raised, in both resolvers."""
         ldr = self.ldr
@@ -149,6 +165,7 @@ class TestConeSearchMessages:
         assert any(f'Unable to resolve source name: {ldr.source}' in text
                    for text in self._query_msg_texts('error'))
         assert 'Could not reach the Sesame' in self._query_msg_texts('error')[0]
+        assert 'Could not resolve the source name' not in self._query_msg_texts('error')[0]
         assert any('All Sesame queries failed' in tb for tb in self._query_msg_tracebacks('error'))
 
     def test_catalog_mode_failure_identifies_source(self, sky_coord_only_source_catalog):
