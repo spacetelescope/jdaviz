@@ -43,7 +43,7 @@ from jdaviz.core.registries import (loader_resolver_registry,
 from jdaviz.core.user_api import LoaderUserApi
 from jdaviz.core.tools import ICON_DIR
 from jdaviz.utils import (download_uri_to_path, find_closest_polygon_mark,
-                          find_polygon_mark_with_skewer, get_spatial_wcs,
+                          find_polygon_mark_with_skewer, get_spatial_wcs, describe_connection_error,
                           layer_is_image_data, COORD_WORDS_TO_EXCLUDE, COORD_PATTERNS,
                           unit_safe_table_read)
 from glue.core.message import (DataCollectionAddMessage, DataCollectionDeleteMessage,
@@ -1188,6 +1188,11 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
         # the results from querying the archive/resource at the given coordinate
         raise NotImplementedError("Cone search resolver subclass must implement _query_single_coord")  # noqa pragma: nocover
 
+    def _report_query_error(self, msg, exc):
+        if reason := describe_connection_error(exc):
+            msg = f"{msg.removesuffix('.')}. {reason}."
+        self._loader_message(msg, color='error', traceback=exc)
+
     def _query_single_coord_reporting(self, skycoord_center):
         """
         Call ``_query_single_coord``, converting any failure into an error message
@@ -1201,9 +1206,8 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
             return self._query_single_coord(skycoord_center)
         except Exception as e:  # nosec
             source_label = self._current_query_source_label or self.source
-            self._loader_message(f"Failed to query {self._query_archive_label.strip()} "
-                                 f"for source: {source_label}.",
-                                 color='error', traceback=e)
+            self._report_query_error(f"Failed to query {self._query_archive_label.strip()} "
+                                     f"for source: {source_label}.", e)
             return None
 
     def _source_to_skycoord(self, add_loader_message=True):
@@ -1236,8 +1240,7 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
                 return SkyCoord.from_name(stripped_source, frame=self.coordframe_selected)
         except Exception as e:  # nosec
             if add_loader_message:
-                self._loader_message(f"Unable to resolve source name: {self.source}",
-                                     color='error', traceback=e)
+                self._report_query_error(f"Unable to resolve source name: {self.source}", e)
             return None
 
     def _finalize_query_output(self, output, hit_cap=False):
