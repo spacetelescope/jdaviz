@@ -1188,10 +1188,10 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
         # the results from querying the archive/resource at the given coordinate
         raise NotImplementedError("Cone search resolver subclass must implement _query_single_coord")  # noqa pragma: nocover
 
-    def _report_query_error(self, msg, exc):
+    def _report_query_error(self, msg, exc, history=False):
         if reason := describe_connection_error(exc):
             msg = f"{msg.removesuffix('.')}. {reason}."
-        self._loader_message(msg, color='error', traceback=exc)
+        self._loader_message(msg, color='error', traceback=exc, history=history)
 
     def _query_single_coord_reporting(self, skycoord_center):
         """
@@ -1210,15 +1210,11 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
                                      f"for source: {source_label}.", e)
             return None
 
-    def _source_to_skycoord(self, add_loader_message=True):
+    def _source_to_skycoord(self):
         """
         Resolve ``source`` into a ``SkyCoord``. The input is first parsed as a
         coordinate pair in degrees and, failing that, as a source name via
         ``SkyCoord.from_name``.
-
-        Returns ``None`` (reporting the failure via `_loader_message`) when the
-        source cannot be resolved, e.g. because the name is unknown or because
-        the Sesame name resolution service is unreachable.
         """
         from astropy.coordinates.name_resolve import sesame_url
         from astropy.utils.data import conf
@@ -1235,13 +1231,9 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
         except Exception:  # nosec
             pass
 
-        try:
-            with conf.set_temp('remote_timeout', 30):
-                return SkyCoord.from_name(stripped_source, frame=self.coordframe_selected)
-        except Exception as e:  # nosec
-            if add_loader_message:
-                self._report_query_error(f"Unable to resolve source name: {self.source}", e)
-            return None
+        # Allow errors to be reported by the individual callers
+        with conf.set_temp('remote_timeout', 30):
+            return SkyCoord.from_name(stripped_source, frame=self.coordframe_selected)
 
     def _finalize_query_output(self, output, hit_cap=False):
         """
@@ -1297,9 +1289,13 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
 
         # Source / Viewer mode: single coordinate. Only query when name
         # resolution succeeded so that stale results are still cleared.
-        skycoord_center = self._source_to_skycoord()
-        output = (self._query_single_coord_reporting(skycoord_center)
-                  if skycoord_center is not None else None)
+        try:
+            skycoord_center = self._source_to_skycoord()
+        except Exception as e:  # nosec
+            self._report_query_error(f"Unable to resolve source name: {self.source}", e)
+            output = None
+        else:
+            output = self._query_single_coord_reporting(skycoord_center)
 
         self._finalize_query_output(output)
 
