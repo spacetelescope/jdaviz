@@ -8,6 +8,9 @@ New Features
 
 - Consolidate table viewer header into toolbar. [#4635]
 
+- Failed astroquery/VO queries now show more information in the loader banner messages, most notably
+  for network issues. [#4643]
+
 Mosviz
 ^^^^^^
 
