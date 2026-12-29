@@ -787,6 +787,7 @@ class CoordsInfo(TemplateMixin, DatasetSelectMixin):
         closest_flux = None
         closest_icon = 'mdi-cursor-default'
         closest_distance = None
+        closest_extracted_from = None
         for lyr in viewer.state.layers:
             if self.dataset.selected == 'auto' and not lyr.visible:
                 continue
@@ -848,6 +849,7 @@ class CoordsInfo(TemplateMixin, DatasetSelectMixin):
                     closest_wave = cur_wave
                     closest_flux = cur_flux
                     closest_icon = self._app.state.layer_icons.get(lyr.layer.label, '')
+                    closest_extracted_from = lyr.layer.meta.get('extracted_from', None)
                     self._dict['data_label'] = lyr.layer.label
             except Exception:  # nosec
                 # Something is loaded but not the right thing
@@ -901,5 +903,8 @@ class CoordsInfo(TemplateMixin, DatasetSelectMixin):
             for matched_marker_id in self._matched_markers.get(viewer._reference_id, []):
                 # NOTE: this currently assumes the the matched marker is a vertical line with a
                 # normalized y-scale
+                if (closest_extracted_from is None or closest_extracted_from not in
+                        self.marks[matched_marker_id].viewer.data_menu.data_labels_visible):
+                    continue
                 self.marks[matched_marker_id].update_xy([closest_i, closest_i], [0, 1])
                 self.marks[matched_marker_id].visible = True
