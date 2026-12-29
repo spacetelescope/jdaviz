@@ -135,7 +135,7 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
     # a new component gets its own column, initially unshifted (z=0)
     plugin.component.add_choice('second')
     assert plugin.component_selected == 'second'
-    assert plugin.component_redshift == 0
+    assert plugin.redshift == 0
     assert_allclose(col('second'), rest_wav)
     assert_allclose(component_lines_field('obs'), rest_wav)
 
@@ -144,7 +144,7 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
 
     # adjusting the redshift updates only the selected component's column
     # and its entries in component_lines
-    plugin.component_redshift = 0.1
+    plugin.redshift = 0.1
     assert_allclose(col('second'), rest_wav * 1.1)
     assert_allclose(col('default'), rest_wav)
     assert_allclose(component_lines_field('obs'), rest_wav * 1.1)
@@ -169,7 +169,7 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
     assert plugin._get_data_component_id(line_data, 'observed wavelength:second') is None
     assert_allclose(col('renamed'), rest_wav * 1.1)
     assert plugin.component_selected == 'renamed'
-    assert plugin.component_redshift == 0.1
+    assert plugin.redshift == 0.1
 
     # the plugin-managed component column should also reflect the rename
     assert 'observed wavelength:renamed' in line_data.meta['_jdaviz_plugin_component_column']
@@ -185,7 +185,7 @@ def test_spectral_lines_components(deconfigged_helper, spectrum1d):
     plugin.component.remove_choice('renamed')
     assert plugin._get_data_component_id(line_data, 'observed wavelength:renamed') is None
     assert plugin.component_selected == 'default'
-    assert plugin.component_redshift == 0
+    assert plugin.redshift == 0
     assert_allclose(col('default'), rest_wav)
 
     # the plugin-managed component column should no longer include the removed component
