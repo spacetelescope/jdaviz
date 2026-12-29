@@ -3,7 +3,6 @@ from astropy import units as u
 from pyvo import registry
 from pyvo.dal.exceptions import DALFormatError
 from pyvo.utils.vocabularies import VocabularyError
-from requests.exceptions import ConnectionError as RequestConnectionError
 from traitlets import Bool, Any, List, Unicode, observe
 
 from jdaviz.core.registries import loader_resolver_registry
@@ -13,6 +12,7 @@ from jdaviz.core.template_mixin import (
 )
 from jdaviz.core.loaders.resolvers import BaseConeSearchResolver
 from jdaviz.core.user_api import LoaderUserApi
+from jdaviz.utils import describe_connection_error
 
 
 __all__ = ["VOResolver"]
@@ -175,22 +175,16 @@ class VOResolver(BaseConeSearchResolver):
 
                 self._loader_message(msg, color='warning')
 
-        except (DALFormatError, VocabularyError) as e:
-            # HTTP Error 403 is being issued as a string as part of the
-            # VocabularyError when the registry is having issues.
-            # NOTE: VocabularyError does not carry a ``cause``.
-            cause = getattr(e, 'cause', None)
-            if type(cause) is RequestConnectionError or 'HTTP Error 403' in str(e):
-                self._loader_message(
-                    f"Can't connect to VO registry. Check your internet connection: {e}",
-                    color="error", traceback=e, history=True, raise_msg=True
-                )
-            else:
-                self._loader_message(f"An error occurred querying the VO Registry: {e}",
-                                     color="error", traceback=e, history=True, raise_msg=True)
         except Exception as e:
-            self._loader_message(f"An error occurred querying the VO Registry: {e}",
-                                 color="error", traceback=e, history=True, raise_msg=True)
+            reason = describe_connection_error(e)
+            # PyVO can report registry access failures only as a 403 in the message
+            if isinstance(e, (DALFormatError, VocabularyError)) and 'HTTP Error 403' in str(e):
+                reason = str(e)
+            if reason:
+                msg = f"Can't connect to VO registry. {reason}"
+            else:
+                msg = f"An error occurred querying the VO Registry: {e}"
+            self._loader_message(msg, color="error", traceback=e, history=True, raise_msg=True)
 
     def _query_single_coord(self, skycoord_center):
         """
