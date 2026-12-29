@@ -543,7 +543,7 @@ class BaseResolver(PluginTemplateMixin, CustomToolbarToggleMixin, FootprintDispl
                                                             comment='#', **read_kwargs)
             except Exception:  # nosec
                 return None
-
+        if isinstance(parsed_input, astropyTable):
             return parsed_input
 
         return None
