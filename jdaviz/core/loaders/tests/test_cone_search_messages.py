@@ -1,6 +1,10 @@
+import socket
+
 import pytest
 from astropy.table import Table
 from astropy.utils.data import conf as data_conf
+from pyvo.dal.exceptions import DALFormatError
+from requests.exceptions import HTTPError
 
 
 CONE_SEARCH_RESOLVERS = ['astroquery', 'virtual observatory']
@@ -77,17 +81,32 @@ class TestConeSearchMessages:
             assert any(f'no results from {archive}' in text
                        for text in self._query_msg_texts('error'))
 
-    def test_query_failure_reported(self):
-        """A failing query is reported rather than raised, in both resolvers."""
+    @pytest.mark.parametrize('error, reason', [
+        (RuntimeError('service is down'), None),
+        (DALFormatError(cause=ConnectionError('offline')), 'Check your network connection'),
+        (socket.gaierror('host not found'), 'DNS lookup failed'),
+        (HTTPError('Error 502: upstream failed'), 'HTTP 502: Bad Gateway'),
+        (HTTPError('Error 400: invalid query'), None),
+    ])
+    def test_query_failure_reported(self, error, reason):
+        """
+        A failing query is reported rather than raised, in both resolvers.
+        Check that the error message includes the source and any relevant
+        details from the exception in the case of connection errors.
+        """
         ldr = self.ldr
 
-        ldr._query_single_coord = self._fail_first
+        def fail_query(coord):
+            raise error
 
+        ldr._query_single_coord = fail_query
         ldr.query_archive()
 
         assert ldr.returned_no_results is True
         assert len(self._query_msg_texts('error')) == len(self._query_msg_tracebacks('error')) == 1
-        assert 'service is down' in self._query_msg_tracebacks('error')[0]
+        detail = f' {reason}.' if reason else ''
+        assert self._query_msg_texts('error')[0].endswith(f'for source: {ldr.source}.{detail}')
+        assert str(error) in self._query_msg_tracebacks('error')[0]
 
         # a subsequent query clears the failure banner and is this time successful
         ldr._query_single_coord = lambda coord: Table({'flux': [1]})
@@ -127,6 +146,7 @@ class TestConeSearchMessages:
         # Check both message text and traceback for the error
         assert any(f'Unable to resolve source name: {ldr.source}' in text
                    for text in self._query_msg_texts('error'))
+        assert 'Could not reach the Sesame' in self._query_msg_texts('error')[0]
         assert any('All Sesame queries failed' in tb for tb in self._query_msg_tracebacks('error'))
 
     def test_catalog_mode_failure_identifies_source(self, sky_coord_only_source_catalog):
