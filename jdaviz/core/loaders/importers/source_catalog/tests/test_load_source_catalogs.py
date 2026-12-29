@@ -1,8 +1,6 @@
 import os
-import requests
 
 from astropy.coordinates import SkyCoord
-from astropy.coordinates.name_resolve import NameResolveError
 from astropy.table import Table, QTable
 from astropy.tests.helper import assert_quantity_allclose
 from astropy.io import fits
@@ -399,119 +397,76 @@ def test_load_catalog_skycoord(imviz_helper, tmp_path, from_file):
 
 
 @pytest.mark.remote_data
-@pytest.mark.filterwarnings('ignore::pytest.PytestUnraisableExceptionWarning')
-def test_astroquery_load_catalog_source(deconfigged_helper):
-    ldr = deconfigged_helper.loaders['astroquery']
-    ldr.source = 'M4'
-    ldr.telescope = 'Gaia'
-    ldr.max_results = 10
-    try:
-        ldr.query_archive()
-    except NameResolveError as exc:
-        # Sesame can be unreachable in CI (SSL timeout / redirect failure); skip instead of fail.
-        pytest.skip(f"Name resolution failed (Sesame unavailable): {exc}")
-    except requests.exceptions.HTTPError as exc:
-        msg = str(exc)
-        if '408' in msg or '503' in msg or 'timeout' in msg.lower() or 'aborted' in msg.lower():
-            pytest.skip(f"Remote archive query timed out: {exc}")
-        raise
-    except requests.exceptions.RequestException as exc:
-        pytest.skip(f"Transient remote archive failure: {exc}")
+class TestAstroqueryLoad:
+    @pytest.fixture(autouse=True)
+    def _setup(self, deconfigged_helper):
+        self.helper = deconfigged_helper
+        self.ldr = self.helper.loaders['astroquery']
+        self.ldr.max_results = 10
 
-    assert 'Source Catalog' in ldr.format.choices
+    def _query_archive_or_skip(self):
+        self.ldr.query_archive()
+        for msg in self.ldr._obj.loader_message_items:
+            if msg['color'] != 'error':
+                continue
+            # Only connection failures append a notice after the source.
+            _, _, reason = msg['text'].partition(f'{self.ldr.source}. ')
+            if reason:
+                pytest.skip(reason)
+            pytest.fail(msg['traceback'] or msg['text'])
 
-    assert ldr.format == 'Source Catalog'
-    ldr.importer.col_ra = 'ra'
-    ldr.importer.col_dec = 'dec'
-    ldr.importer.col_id = 'source_id'
-    ldr.importer.col_other = ['parallax', 'pm', 'bp_rp', 'phot_rp_mean_mag']
-    ldr.importer.viewer.create_new = 'Scatter'
-    ldr.load()
+    @pytest.mark.filterwarnings('ignore::pytest.PytestUnraisableExceptionWarning')
+    def test_astroquery_load_catalog_source(self):
+        ldr = self.ldr
+        ldr.source = 'M4'
+        ldr.telescope = 'Gaia'
+        self._query_archive_or_skip()
 
-    assert 'Scatter' in deconfigged_helper.viewers
-    assert 'Source Catalog' in deconfigged_helper.viewers['Scatter'].data_menu.layer.choices
+        assert 'Source Catalog' in ldr.format.choices
+        assert ldr.format == 'Source Catalog'
+        ldr.importer.col_ra = 'ra'
+        ldr.importer.col_dec = 'dec'
+        ldr.importer.col_id = 'source_id'
+        ldr.importer.col_other = ['parallax', 'pm', 'bp_rp', 'phot_rp_mean_mag']
+        ldr.importer.viewer.create_new = 'Scatter'
+        ldr.load()
 
+        assert 'Scatter' in self.helper.viewers
+        assert 'Source Catalog' in self.helper.viewers['Scatter'].data_menu.layer.choices
 
-@pytest.mark.remote_data
-def test_astroquery_load_catalog_from_viewer(deconfigged_helper):
-    arr = np.ones((1489, 2048))
+    def test_astroquery_load_catalog_from_viewer(self, image_hdu_wcs):
+        # Center the viewer on a field with known SDSS sources.
+        image_hdu_wcs.header.update(CRPIX1=5.5, CRPIX2=5.5,
+                                    CRVAL1=6.62754354, CRVAL2=1.54466139)
+        self.helper.load(image_hdu_wcs, format='Image', data_label='has_wcs')
 
-    # header is based on the data provided above
-    hdu1 = fits.ImageHDU(arr, name='SCI')
-    hdu1.header.update({'CTYPE1': 'RA---TAN',
-                        'CUNIT1': 'deg',
-                        'CD1_1': -7.80378407867e-05,
-                        'CD1_2': 7.74904339463e-05,
-                        'CRPIX1': 1025.0,
-                        'CRVAL1': 6.62750450757,
-                        'NAXIS1': 2048,
-                        'CTYPE2': 'DEC--TAN',
-                        'CUNIT2': 'deg',
-                        'CD2_1': 7.74973322238e-05,
-                        'CD2_2': 7.80788034973e-05,
-                        'CRPIX2': 745.0,
-                        'CRVAL2': 1.54470013629,
-                        'NAXIS2': 1489})
-    deconfigged_helper.load(hdu1, format='Image', data_label='has_wcs')
+        ldr = self.ldr
+        ldr.search_input = 'Viewer'
+        ldr.viewer = list(self.helper.viewers.keys())[0]
+        ldr.telescope = 'SDSS'
+        ldr.radius = 3
+        ldr.radius_unit = 'arcmin'
+        self._query_archive_or_skip()
 
-    ldr = deconfigged_helper.loaders['astroquery']
-    ldr.search_input = 'Viewer'
-    ldr.viewer = list(deconfigged_helper.viewers.keys())[0]
-    ldr.telescope = 'SDSS'
-    ldr.max_results = 10
-    ldr.radius = 3
-    ldr.radius_unit = 'arcmin'
-    ldr.query_archive()
+        assert ldr.format == 'Source Catalog'
+        ldr.load()
 
-    # TODO: apply this check to the other tests here
-    final_query_message = ldr._obj.loader_message_items[-1]
-    color = final_query_message.get('color', '')
-    tb = final_query_message.get('traceback', '')
-    if color == 'error' and tb:
-        if any(x in tb for x in ['ConnectTimeoutError', 'timed out']):
-            pytest.skip(f"Remote archive query timed out: {tb}")
-        else:
-            raise Exception(tb)
+    @pytest.mark.parametrize("telescope", ["JWST", "HST"])
+    def test_astroquery_jwst_hst(self, telescope):
+        ldr = self.ldr
+        ldr.source = 'M4'
+        ldr.telescope = telescope
+        self._query_archive_or_skip()
 
-    assert ldr.format == 'Source Catalog'
-    ldr.load()
+        assert ldr._obj.parsed_input_is_query is True
+        assert ldr.treat_table_as_query is True
 
+        # Loader confidence scoring should default to "Source Catalog".
+        ldr.treat_table_as_query = False
+        assert ldr.format == 'Source Catalog'
 
-@pytest.mark.remote_data
-@pytest.mark.parametrize("telescope", ["JWST", "HST"])
-def test_astroquery_jwst_hst(deconfigged_helper, telescope):
-    ldr = deconfigged_helper.loaders['astroquery']
-    ldr.source = 'M4'
-    ldr.telescope = telescope
-    ldr.max_results = 10
-    try:
-        ldr.query_archive()
-    except requests.exceptions.HTTPError as exc:
-        msg = str(exc)
-        if '408' in msg or 'timeout' in msg.lower() or 'aborted' in msg.lower():
-            pytest.skip(f"Remote archive query timed out: {exc}")
-        raise
-    except requests.exceptions.RequestException as exc:
-        pytest.skip(f"Transient remote archive failure: {exc}")
-
-    # query_archive() silently swallows NameResolveError (broadcast + cleared output state), so
-    # _output stays None when name resolution fails without raising. Skip rather than asserting
-    # False.
-    if ldr._obj._output is None:
-        pytest.skip("Name resolution or MAST query failed silently (Sesame unavailable)")
-
-    assert ldr._obj.parsed_input_is_query is True
-    assert ldr.treat_table_as_query is True
-
-    # note: querying coverage covered by test_resolver_table_as_query_astroquery
-
-    ldr.treat_table_as_query = False
-
-    # loader confidence scoring should default to "Source Catalog"
-    assert ldr.format == 'Source Catalog'
-
-    ldr.load()
-    assert len(deconfigged_helper._app.data_collection) == 1
+        ldr.load()
+        assert len(self.helper._app.data_collection) == 1
 
 
 def test_invalid(imviz_helper, tmp_path):
