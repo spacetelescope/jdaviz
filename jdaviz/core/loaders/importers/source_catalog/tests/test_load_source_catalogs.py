@@ -406,13 +406,16 @@ class TestAstroqueryLoad:
 
     def _query_archive_or_skip(self):
         self.ldr.query_archive()
+        connection_errors = (
+            'Could not reach the Sesame', 'DNS lookup failed', 'SSL connection failed',
+            'Connection timed out', 'Check your network connection',
+            'HTTP 408', 'HTTP 429', 'HTTP 5',
+        )
         for msg in self.ldr._obj.loader_message_items:
             if msg['color'] != 'error':
                 continue
-            # Only connection failures append a notice after the source.
-            _, _, reason = msg['text'].partition(f'{self.ldr.source}. ')
-            if reason:
-                pytest.skip(reason)
+            if any(reason in msg['text'] for reason in connection_errors):
+                pytest.skip(msg['text'])
             pytest.fail(msg['traceback'] or msg['text'])
 
     @pytest.mark.filterwarnings('ignore::pytest.PytestUnraisableExceptionWarning')
