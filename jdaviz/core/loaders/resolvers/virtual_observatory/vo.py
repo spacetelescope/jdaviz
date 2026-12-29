@@ -136,11 +136,14 @@ class VOResolver(BaseConeSearchResolver):
         # Resolve the coordinate used for coverage filtering before querying the registry.
         coord = None
         if self.resource_filter_coverage:
-            coord = self._source_to_skycoord(add_loader_message=False)
-            if coord is None:
+            try:
+                coord = self._source_to_skycoord()
+            except Exception as e:
                 error_msg = f"Unable to resolve source coordinates: {self.source}"
-                self._loader_message(error_msg, color="error",
-                                     traceback=LookupError(error_msg), history=True, raise_msg=True)
+                self._report_query_error(error_msg, e, history=True)
+                # raise a LookupError to preserve the original exception and specify the context
+                # (instead of passing this through to raise_msg)
+                raise LookupError(error_msg) from e
 
         try:
             registry_args = [
