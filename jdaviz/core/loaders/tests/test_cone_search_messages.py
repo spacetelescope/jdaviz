@@ -3,6 +3,7 @@ import socket
 import pytest
 from astropy.table import Table
 from astropy.utils.data import conf as data_conf
+from astroquery.exceptions import TimeoutError as AstroqueryTimeoutError
 from pyvo.dal.exceptions import DALFormatError
 from requests.exceptions import HTTPError
 
@@ -84,6 +85,7 @@ class TestConeSearchMessages:
     @pytest.mark.parametrize('error, reason', [
         (RuntimeError('service is down'), None),
         (DALFormatError(cause=ConnectionError('offline')), 'Check your network connection'),
+        (AstroqueryTimeoutError('Timeout limit of 600 exceeded.'), 'Connection timed out'),
         (socket.gaierror('host not found'), 'DNS lookup failed'),
         (HTTPError('Error 502: upstream failed'), 'HTTP 502: Bad Gateway'),
         (HTTPError('Error 400: invalid query'), None),
