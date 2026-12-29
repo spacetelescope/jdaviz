@@ -228,6 +228,7 @@ class TestVOQueryPaths:
     @pytest.mark.parametrize("error, expected_msg", [
         (DALFormatError(cause=RequestConnectionError("no route to host"),
                         url="http://example.com/registry"), "Can't connect to VO registry"),
+        (TimeoutError("timed out"), "Can't connect to VO registry. Connection timed out"),
         (VocabularyError("HTTP Error 403: Forbidden"), "Can't connect to VO registry"),
         (ValueError("kaboom"), "An error occurred querying the VO Registry"),
     ])
