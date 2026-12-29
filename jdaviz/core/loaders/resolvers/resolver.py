@@ -1189,7 +1189,10 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
         raise NotImplementedError("Cone search resolver subclass must implement _query_single_coord")  # noqa pragma: nocover
 
     def _report_query_error(self, msg, exc, history=False):
-        if reason := describe_connection_error(exc):
+        reason = describe_connection_error(exc)
+        if not reason and isinstance(exc, NameResolveError):
+            reason = "Could not resolve the source name."
+        if reason:
             msg = f"{msg.removesuffix('.')}. {reason}."
         self._loader_message(msg, color='error', traceback=exc, history=history)
 
@@ -1254,7 +1257,7 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
         if self.returned_no_results and not len(_failures):
             self._loader_message(
                 f"The search returned no results from {self._query_archive_label}. "
-                f"Please modify your query parameters and try again.",
+                "Check the position and search radius. The archive may not cover this region.",
                 color='error')
         elif self.returned_max_results:
             self._loader_message("The number of results returned has reached the maximum "
@@ -1661,11 +1664,12 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
         if self._source_name_query_failures:
             # Full per-name errors remain in ``self._source_name_query_failures``
             # for a developer to inspect if needed.
+            n_failed = len(self._source_name_query_failures)
             self._loader_message(
-                f"Could not resolve {len(self._source_name_query_failures)}/{len(coords)} "
+                f"Could not resolve {n_failed}/{len(coords)} "
                 f"source names from the '{self.catalog_name_col_selected}' column. "
                 f"Check the source names in your catalog.",
-                color='warning')
+                color='error' if n_failed == len(coords) else 'warning')
 
         self._finalize_query_output(output, hit_cap=hit_cap)
 
