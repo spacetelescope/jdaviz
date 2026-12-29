@@ -1191,7 +1191,7 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
     def _report_query_error(self, msg, exc, history=False):
         reason = describe_connection_error(exc)
         if not reason and isinstance(exc, NameResolveError):
-            reason = "Could not resolve the source name."
+            reason = "Could not resolve the source name"
         if reason:
             msg = f"{msg.removesuffix('.')}. {reason}."
         self._loader_message(msg, color='error', traceback=exc, history=history)
