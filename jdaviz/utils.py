@@ -33,6 +33,7 @@ from astropy.wcs import WCS
 from astropy.wcs.wcsapi import BaseHighLevelWCS
 from astropy.table import Table
 import astropy.units as u
+from astroquery.exceptions import TimeoutError as AstroqueryTimeoutError
 from astroquery.mast import Observations, conf
 from gwcs import WCS as gwcs
 from gwcs.coordinate_frames import CompositeFrame, SpectralFrame
@@ -1664,7 +1665,8 @@ def describe_connection_error(exc):
     """Return a brief message for the loader, or None for unrelated errors."""
     network_errors = (ConnectionError, request_errors.ConnectionError,
                       urllib3_errors.NewConnectionError)
-    timeouts = (TimeoutError, request_errors.Timeout, urllib3_errors.TimeoutError)
+    timeouts = (TimeoutError, AstroqueryTimeoutError, request_errors.Timeout,
+                urllib3_errors.TimeoutError)
     network_errnos = (errno.ENETDOWN, errno.ENETUNREACH, errno.ENETRESET,
                       errno.EHOSTDOWN, errno.EHOSTUNREACH)
 
