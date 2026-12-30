@@ -36,6 +36,7 @@
 
       <plugin-select
         :items="col_ra_items.map(i => i.label)"
+        :search="true"
         v-model:selected="col_ra_selected"
         label="RA"
         hint="Column corresponding to RA coordinate."
@@ -45,6 +46,7 @@
 
       <plugin-select v-if="!col_ra_has_unit"
         :items="col_ra_unit_items.map(i => i.label)"
+        :search="true"
         v-model:selected="col_ra_unit_selected"
         label="RA Unit"
         hint="Unit for RA coordinate."
@@ -54,6 +56,7 @@
 
       <plugin-select
         :items="col_dec_items.map(i => i.label)"
+        :search="true"
         v-model:selected="col_dec_selected"
         label="Dec"
         hint="Column corresponding to Dec. coordinate."
@@ -63,6 +66,7 @@
 
       <plugin-select v-if="!col_dec_has_unit"
         :items="col_dec_unit_items.map(i => i.label)"
+        :search="true"
         v-model:selected="col_dec_unit_selected"
         label="Dec Unit"
         hint="Unit for Dec. coordinate"
@@ -72,6 +76,7 @@
 
       <plugin-select
         :items="coord_frame_items.map(i => i.label)"
+        :search="true"
         v-model:selected="coord_frame_selected"
         label="Coordinate Frame"
         hint="Select the coordinate frame for the sky coordinates."
@@ -81,6 +86,7 @@
 
       <plugin-select v-if="coord_frame_selected !== 'icrs' && coord_frame_selected !== 'galactic' && coord_frame_selected !== '----'"
         :items="coord_equinox_items.map(i => i.label)"
+        :search="true"
         v-model:selected="coord_equinox_selected"
         label="Equinox"
         hint="Equinox for the coordinate frame."
@@ -90,6 +96,7 @@
 
       <plugin-select
         :items="col_x_items.map(i => i.label)"
+        :search="true"
         v-model:selected="col_x_selected"
         label="X Column"
         hint="Column corresponding to X coordinate."
@@ -99,6 +106,7 @@
 
       <plugin-select
         :items="col_y_items.map(i => i.label)"
+        :search="true"
         v-model:selected="col_y_selected"
         label="Y Column"
         hint="Column corresponding to Y coordinate."
@@ -109,6 +117,7 @@
       <j-plugin-section-header>Select Source ID Column</j-plugin-section-header>
       <plugin-select
         :items="col_id_items.map(i => i.label)"
+        :search="true"
         v-model:selected="col_id_selected"
         label="Source ID Column"
         hint="Select column to use as source IDs (displayed on mouseover for image/scatter viewers)."
@@ -119,6 +128,7 @@
       <j-plugin-section-header>Select Additional Columns</j-plugin-section-header>
       <plugin-select
         :items="col_other_items.map(i => i.label)"
+        :search="true"
         v-model:selected="col_other_selected"
         :multiselect="col_other_multiselect"
         label="Other Columns"
