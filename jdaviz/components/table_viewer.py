@@ -35,7 +35,7 @@ class JdavizTableGlue(TableGlue):
     template_file = (__file__, 'table_viewer.vue')
 
     def format(self, value):
-        if isinstance(value, (float, complex, np.floating, np.complexfloating)) and np.isnan(value):
+        if isinstance(value, (float, np.floating)) and np.isnan(value):
             return ''
         return super().format(value)
 
