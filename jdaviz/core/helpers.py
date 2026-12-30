@@ -87,6 +87,7 @@ class ConfigHelper(HubListener):
         self._in_batch_load = 0
         self._delayed_show_in_viewer_labels = {}  # label: viewer_reference pairs
         self.pending_set_data_visibility = []  # list of kwarg dicts for set_data_visibility
+        self._after_batch_load_callbacks = []
 
     @property
     @deprecated(since="5.2", alternative="._app")
@@ -111,24 +112,39 @@ class ConfigHelper(HubListener):
         # context managers.  Once they're all exited, then the linking/showing will
         # take place.
         self._in_batch_load += 1
-        with self._app.data_collection.delay_link_manager_update():
-            # user entrypoint (anything within the with-statement will get called here)
-            yield
+        callback_start = len(self._after_batch_load_callbacks)
+        try:
+            with self._app.data_collection.delay_link_manager_update():
+                yield
+        except BaseException:
+            del self._after_batch_load_callbacks[callback_start:]
+            raise
+        finally:
+            self._in_batch_load -= 1
+            if not self._in_batch_load:
+                callbacks = self._after_batch_load_callbacks
+                self._after_batch_load_callbacks = []
+                self._app.hub.broadcast(ExitBatchLoadMessage(sender=self._app))
 
-        self._in_batch_load -= 1
-        if not self._in_batch_load:
-            self._app.hub.broadcast(ExitBatchLoadMessage(sender=self._app))
+                pending = self.pending_set_data_visibility
+                self.pending_set_data_visibility = []
+                for call_kwargs in pending:
+                    self._app.set_data_visibility(**call_kwargs)
 
-            # Process any deferred set_data_visibility calls
-            for call_kwargs in self.pending_set_data_visibility:
-                self._app.set_data_visibility(**call_kwargs)
-            self.pending_set_data_visibility = []
+                delayed = self._delayed_show_in_viewer_labels
+                self._delayed_show_in_viewer_labels = {}
+                for data_label, viewer_ref in delayed.items():
+                    self._app.set_data_visibility(viewer_ref, data_label,
+                                                  visible=True, replace=False)
 
-            # add any data to viewers that were requested but deferred
-            for data_label, viewer_ref in self._delayed_show_in_viewer_labels.items():
-                self._app.set_data_visibility(viewer_ref, data_label,
-                                              visible=True, replace=False)
-            self._delayed_show_in_viewer_labels = {}
+                for callback in callbacks:
+                    callback()
+
+    def _run_after_batch_load(self, callback):
+        if self._in_batch_load:
+            self._after_batch_load_callbacks.append(callback)
+        else:
+            callback()
 
     def load_data(self, data, data_label=None, parser_reference=None, **kwargs):
         if data_label:

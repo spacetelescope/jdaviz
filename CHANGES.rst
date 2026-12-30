@@ -6,6 +6,8 @@ New Features
 
 - Allow pulling coordinates from metadata for astroquery and VO search. [#4571]
 
+- Consolidate table viewer header into toolbar. [#4635]
+
 - Improves the "add column" tool in the table viewer. [#4634]
 
 Mosviz
@@ -40,6 +42,9 @@ Bug Fixes
 - Clear the viewer toolbar highlight when the active subset is deleted. [#4621]
 
 - Fix data-layer hover effect in viewer data-menus. [#4617]
+
+- Fix some linked hover indicator interactions between 2D and 1D spectrum viewers when
+  multiple 1D spectra are plotted. [#4633]
 
 Mosviz
 ^^^^^^

@@ -35,6 +35,38 @@ def test_search_by_element(deconfigged_helper):
     assert len(ldr.search_results) > len(h_results)
 
 
+def test_search_by_science_case(deconfigged_helper):
+    ldr = deconfigged_helper.loaders["spectral line database"]
+    assert ldr.science_case.selected == "(any)"
+    assert {"galactic", "nebular", "molecular", "stellar"} <= set(ldr.science_case.choices)
+
+    ldr.science_case = "galactic"
+    ldr.element = "Ne"
+    ldr.wavelength_min = "3000"
+    ldr.wavelength_max = "4000"
+    ldr.search()
+    names = {row["line_name"] for row in ldr.search_results}
+    assert "[Ne V] 3426" in names  # Multiple science-case tags.
+    assert "[Ne V] 3346" in names  # Single science-case tag.
+    expected = {
+        str(row["line_name"]) for row in ldr._obj._db
+        if row["element"] == "Ne"
+        and 3000 <= row["rest_wavelength_angstrom"] <= 4000
+        and ("galactic" in row["science_case"]
+             if isinstance(row["science_case"], (list, tuple))
+             else row["science_case"] == "galactic")
+    }
+    assert names == expected
+
+    ldr.science_case = "molecular"
+    ldr.search()
+    assert not ldr.search_results
+    ldr.science_case = "(any)"
+    ldr.search()
+    assert names <= {row["line_name"] for row in ldr.search_results}
+    assert len(ldr.search_results) > len(names)
+
+
 def test_search_by_wavelength_range(deconfigged_helper):
     """Wavelength range filter narrows the result set."""
     ldr = deconfigged_helper.loaders["spectral line database"]
