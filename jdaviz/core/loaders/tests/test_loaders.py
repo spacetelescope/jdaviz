@@ -639,10 +639,10 @@ def test_failed_astroquery(deconfigged_helper):
     ldr = deconfigged_helper.loaders['astroquery']
     ldr.source = "Bad Object"
     ldr.query_archive()
-    snackbar_msg = "Unable to resolve source name: Bad Object; Traceback:"
+    snackbar_msg = "Unable to resolve source name: Bad Object"
     # work backwards through history since the message is likely at the end
     for msg in deconfigged_helper.plugins['Logger'].history[::-1]:
-        if snackbar_msg in msg['text']:
+        if snackbar_msg in msg['text'] and '; Traceback:' in msg['text']:
             break
     else:
         raise AssertionError(

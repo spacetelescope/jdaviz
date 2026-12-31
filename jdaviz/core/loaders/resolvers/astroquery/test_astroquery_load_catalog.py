@@ -186,8 +186,7 @@ class TestCatalogConeSearch:
 
     @pytest.mark.parametrize("fail_all", [False, True])
     def test_query_catalog_reports_unresolved(self, fail_all):
-        # Unresolved names are skipped, recorded in _source_name_query_failures,
-        # and summarized in a logger message.
+        # Unresolved names are skipped and summarized in a logger message.
         fail = self.source_names if fail_all else self.source_names[3:]
         self._enter_catalog_mode(col_other=['source_id'],
                                  col_type='source_name', name_col='source_id')
@@ -207,13 +206,16 @@ class TestCatalogConeSearch:
         if fail_all:
             assert self.ldr._output is None
             assert self.ldr.returned_no_results is True
+            assert not any('no results from' in msg['text']
+                           for msg in self.ldr.loader_message_items)
         else:
             assert len(self.ldr._output) == n_ok
             assert self.ldr.returned_no_results is False
 
         # check logger history
+        expected_color = 'error' if fail_all else 'warning'
         assert any(f"Could not resolve {n_fail}/{n_total} source names" in m['text']
-                   and "'source_id' column" in m['text'] and m['color'] == 'warning'
+                   and "'source_id' column" in m['text'] and m['color'] == expected_color
                    for m in self.helper.plugins['Logger'].history)
 
         # the individual failures can be inspected

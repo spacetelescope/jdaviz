@@ -1,6 +1,12 @@
+import socket
+
 import pytest
+from astropy.coordinates.name_resolve import NameResolveError
 from astropy.table import Table
 from astropy.utils.data import conf as data_conf
+from astroquery.exceptions import TimeoutError as AstroqueryTimeoutError
+from pyvo.dal.exceptions import DALFormatError
+from requests.exceptions import HTTPError
 
 
 CONE_SEARCH_RESOLVERS = ['astroquery', 'virtual observatory']
@@ -69,25 +75,42 @@ class TestConeSearchMessages:
 
         assert ldr.returned_no_results is True
         assert ldr._output is None
-        assert any(text.startswith('The search returned no results')
-                   for text in self._query_msg_texts('error'))
+        message, = self._query_msg_texts('error')
+        assert message.startswith('The search returned no results')
+        assert 'position and search radius' in message
+        assert 'archive may not cover this region' in message
         # the queried archive/resource (when known) is identified in the message
         archive = ldr._query_archive_label.strip()
         if archive:
-            assert any(f'no results from {archive}' in text
-                       for text in self._query_msg_texts('error'))
+            assert f'no results from {archive}' in message
 
-    def test_query_failure_reported(self):
-        """A failing query is reported rather than raised, in both resolvers."""
+    @pytest.mark.parametrize('error, reason', [
+        (RuntimeError('service is down'), None),
+        (DALFormatError(cause=ConnectionError('offline')), 'Check your network connection'),
+        (AstroqueryTimeoutError('Timeout limit of 600 exceeded.'), 'Connection timed out'),
+        (socket.gaierror('host not found'), 'DNS lookup failed, check your network connection'),
+        (HTTPError('Error 502: upstream failed'), 'HTTP 502: Bad Gateway'),
+        (HTTPError('Error 400: invalid query'), None),
+    ])
+    def test_query_failure_reported(self, error, reason):
+        """
+        A failing query is reported rather than raised, in both resolvers.
+        Check that the error message includes the source and any relevant
+        details from the exception in the case of connection errors.
+        """
         ldr = self.ldr
 
-        ldr._query_single_coord = self._fail_first
+        def fail_query(coord):
+            raise error
 
+        ldr._query_single_coord = fail_query
         ldr.query_archive()
 
         assert ldr.returned_no_results is True
         assert len(self._query_msg_texts('error')) == len(self._query_msg_tracebacks('error')) == 1
-        assert 'service is down' in self._query_msg_tracebacks('error')[0]
+        detail = f' {reason}.' if reason else ''
+        assert self._query_msg_texts('error')[0].endswith(f'for source: {ldr.source}.{detail}')
+        assert str(error) in self._query_msg_tracebacks('error')[0]
 
         # a subsequent query clears the failure banner and is this time successful
         ldr._query_single_coord = lambda coord: Table({'flux': [1]})
@@ -110,6 +133,20 @@ class TestConeSearchMessages:
         ldr._loader_message('reported only', color='error', raise_msg=True)
         assert 'reported only' in self._query_msg_texts('error')
 
+    def test_unknown_source_reported(self):
+        ldr = self.ldr
+        ldr.source = 'UnknownTarget'
+
+        def unknown_source():
+            raise NameResolveError(f"Unable to find coordinates for name '{ldr.source}'")
+
+        ldr._source_to_skycoord = unknown_source
+        ldr.query_archive()
+
+        message, = self._query_msg_texts('error')
+        assert ldr.source in message
+        assert message.endswith('Could not resolve the source name.')
+
     def test_unresolvable_source_reported(self):
         """Name resolution failures are reported rather than raised, in both resolvers."""
         ldr = self.ldr
@@ -127,6 +164,8 @@ class TestConeSearchMessages:
         # Check both message text and traceback for the error
         assert any(f'Unable to resolve source name: {ldr.source}' in text
                    for text in self._query_msg_texts('error'))
+        assert 'Could not reach the Sesame' in self._query_msg_texts('error')[0]
+        assert 'Could not resolve the source name' not in self._query_msg_texts('error')[0]
         assert any('All Sesame queries failed' in tb for tb in self._query_msg_tracebacks('error'))
 
     def test_catalog_mode_failure_identifies_source(self, sky_coord_only_source_catalog):

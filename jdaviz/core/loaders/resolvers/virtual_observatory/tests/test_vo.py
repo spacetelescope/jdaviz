@@ -5,8 +5,10 @@ import pytest
 import warnings
 
 from astropy.coordinates import SkyCoord
+from astropy.coordinates.name_resolve import NameResolveError
 from astropy.table import QTable, Table
 import astropy.units as u
+from astropy.utils.data import conf as data_conf
 
 from pyvo.dal.exceptions import DALFormatError, DALQueryError
 from pyvo.io.vosi.endpoint import parse_capabilities
@@ -228,6 +230,7 @@ class TestVOQueryPaths:
     @pytest.mark.parametrize("error, expected_msg", [
         (DALFormatError(cause=RequestConnectionError("no route to host"),
                         url="http://example.com/registry"), "Can't connect to VO registry"),
+        (TimeoutError("timed out"), "Can't connect to VO registry. Connection timed out"),
         (VocabularyError("HTTP Error 403: Forbidden"), "Can't connect to VO registry"),
         (ValueError("kaboom"), "An error occurred querying the VO Registry"),
     ])
@@ -247,6 +250,20 @@ class TestVOQueryPaths:
         assert vo_ldr.resource.choices == []
         errors = [d['text'] for d in vo_ldr.loader_message_items if d['color'] == 'error']
         assert len(errors) == 1 and expected_msg in errors[0]
+
+    def test_name_resolution_offline(self):
+        vo_ldr = self.vo_ldr
+        vo_ldr.source = 'ThisIsAFakeTarget'
+        vo_ldr.resource_filter_coverage = True
+
+        with data_conf.set_temp('allow_internet', False):
+            with pytest.raises(LookupError, match="Unable to resolve source coordinates") as exc:
+                vo_ldr.waveband.selected = "optical"
+
+        assert isinstance(exc.value.__cause__, NameResolveError)
+        message, = vo_ldr.loader_message_items
+        assert 'Could not reach the Sesame name resolution service' in message['text']
+        assert 'All Sesame queries failed' in message['traceback']
 
     def test_empty_registry_results_reported(self, deconfigged_helper):
         """Check that empty registry results are reported to the user,
