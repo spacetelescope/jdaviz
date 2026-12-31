@@ -1061,7 +1061,7 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
     coordframe_selected = Unicode("icrs").tag(sync=True)
     radius = FloatHandleEmpty(1).tag(sync=True)
     radius_unit_items = List().tag(sync=True)
-    radius_unit_selected = Unicode("deg").tag(sync=True)
+    radius_unit_selected = Unicode("arcmin").tag(sync=True)
 
     max_results = IntHandleEmpty(1000).tag(sync=True)
     returned_no_results = Bool(False).tag(sync=True)
@@ -1168,7 +1168,7 @@ class BaseConeSearchResolver(BaseResolver, LoaderBannerMessagesMixin, DatasetSel
             self, items="radius_unit_items", selected="radius_unit_selected"
         )
         self.radius_unit.choices = ["deg", "rad", "arcmin", "arcsec"]
-        self.radius_unit.selected = "deg"
+        self.radius_unit.selected = "arcmin"
 
         self.hub.subscribe(self, AddDataMessage, handler=self.vue_center_on_data)
         self.hub.subscribe(self, RemoveDataMessage, handler=self.vue_center_on_data)
