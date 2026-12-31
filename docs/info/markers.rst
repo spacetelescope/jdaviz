@@ -74,3 +74,8 @@ To export the table into the notebook or clear the table via the API:
     markersplugin = jd.plugins['Markers']
     t = markersplugin.export_table()
     markersplugin.clear_table()
+
+See Also
+========
+
+- :ref:`loaders-format-catalog-overview` - Overlay positions from an existing catalog on an image
