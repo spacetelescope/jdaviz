@@ -1,6 +1,7 @@
 <template>
   <j-loader
     title="File Drop"
+    :link="'https://jdaviz.readthedocs.io/en/'+vdocs+'/loaders/sources/file_drop.html'"
     :popout_button="popout_button"
     :spinner="spinner"
     :spinner_success_message="spinner_success_message"

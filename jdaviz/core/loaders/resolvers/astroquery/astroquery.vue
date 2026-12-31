@@ -1,6 +1,8 @@
 <template>
   <j-loader
     title="Astroquery"
+    :link="'https://jdaviz.readthedocs.io/en/'+vdocs+'/loaders/sources/astroquery.html'"
+    description="Perform a cone search on archives with astroquery."
     :popout_button="popout_button"
     :spinner="spinner"
     :spinner_success_message="spinner_success_message"

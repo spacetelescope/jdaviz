@@ -15,7 +15,8 @@ using a simple cone search.
 ..     This feature is currently in development. Stay tuned for updates!
 
 These protocols allow seamless access to astronomical data across multiple archives
-using standardized interfaces.
+using standardized interfaces. To learn more about the VO, see the
+`International Virtual Observatory Alliance (IVOA) website <https://www.ivoa.net/>`_.
 
 
 UI Access

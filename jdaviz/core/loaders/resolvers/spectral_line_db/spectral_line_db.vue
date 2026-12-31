@@ -1,6 +1,7 @@
 <template>
   <j-loader
     :title="title"
+    :link="'https://jdaviz.readthedocs.io/en/'+vdocs+'/loaders/sources/spectral_line_db.html'"
     :popout_button="popout_button"
     :spinner="spinner"
     :spinner_success_message="spinner_success_message"

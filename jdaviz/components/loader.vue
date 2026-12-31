@@ -17,12 +17,19 @@
     </div>
 
     <v-card flat>
-      <v-card-title v-if="!hide_resolver" class="headline" color="primary" primary-title style="display: block; width: 100%">
-        {{title}}
-        <span style="float: right">
+      <v-card-title v-if="!hide_resolver" class="headline" color="primary" primary-title style="display: flex; align-items: flex-start; width: 100%">
+        <!-- Use flex here to avoid bumping against the popout button -->
+        <div style="flex: 1; min-width: 0; white-space: normal; hyphens: manual">
+          {{title}}
+          <div v-if="link">
+            <j-docs-link :link="link">{{ description }}</j-docs-link>
+          </div>
+        </div>
+        <div style="flex: none; margin-left: 4px">
           <j-plugin-popout :popout_button="popout_button"></j-plugin-popout>
-        </span>
+        </div>
       </v-card-title>
+
       <v-card-text>
         <v-container v-if="!hide_resolver && !hide_resolver_inputs" style="padding: 4px">
           <slot/>
@@ -191,7 +198,7 @@ export default {
       success_dismissed: false
     }
   },
-  props: ['title', 'popout_button', 'spinner',
+  props: ['title', 'link', 'description', 'popout_button', 'spinner',
           'parsed_input_is_empty', 'parsed_input_not_resolvable_message',
           'parsed_input_is_query', 'treat_table_as_query',
           'can_filter_science', 'limit_to_science_products',

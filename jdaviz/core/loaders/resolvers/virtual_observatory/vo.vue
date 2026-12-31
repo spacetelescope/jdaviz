@@ -1,6 +1,8 @@
 <template>
   <j-loader
     title="Virtual Observatory"
+    :link="'https://jdaviz.readthedocs.io/en/'+vdocs+'/loaders/sources/virtual_observatory.html'"
+    description="Perform a cone search on archives using IVOA standard protocols."
     :popout_button="popout_button"
     :spinner="spinner"
     :spinner_success_message="spinner_success_message"
