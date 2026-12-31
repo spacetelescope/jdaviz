@@ -104,6 +104,32 @@ class TestLineLists:
         assert ll_plugin.spectrum_viewer.spectral_lines is None
         assert ll_plugin.identify_label == ''
 
+    @pytest.mark.parametrize("display_unit", ["nm", "Hz"])
+    @pytest.mark.parametrize("single_line", [False, True])
+    def test_plot_line_after_display_unit_change(self, specviz_helper, display_unit, single_line):
+        rest = 6563 * u.AA
+        specviz_helper.load_data(Spectrum(flux=np.ones(100) * u.Jy,
+                                          spectral_axis=np.arange(6000, 7000, 10) * u.AA))
+        specviz_helper.load_line_list(QTable({'linename': ['Halpha'], 'rest': [rest.value] * u.AA}))
+        specviz_helper.erase_spectral_lines()
+        specviz_helper.plugins['Unit Conversion'].spectral_unit.selected = display_unit
+        specviz_helper.plot_spectral_lines('Halpha' if single_line else None,
+                                           global_redshift=0.01)
+
+        viewer = specviz_helper._app.get_viewer(
+            specviz_helper._default_spectrum_viewer_reference_name)
+        marks = [mark for mark in viewer.figure.marks if isinstance(mark, SpectralLine)]
+        assert len(marks) == 1
+        mark = marks[0]
+        assert mark.xunit == u.Unit(display_unit)
+        assert_allclose(mark.rest_value, rest.to_value(display_unit, equivalencies=u.spectral()))
+        expected = (rest * 1.01).to_value(display_unit, equivalencies=u.spectral())
+        assert_allclose(mark.x, [expected, expected])
+
+        mark.redshift = 0.02
+        expected = (rest * 1.02).to_value(display_unit, equivalencies=u.spectral())
+        assert_allclose(mark.x, [expected, expected])
+
     def test_load_available_preset_lists(self, specviz_helper, spectrum1d):
         """ Loads sample preset line lists and checks the medium requirement """
         label = "Test 1D Spectrum"
