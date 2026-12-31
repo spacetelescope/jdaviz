@@ -1,6 +1,7 @@
 import io
 import os
 import re
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -11,8 +12,10 @@ from specutils import SpectralRegion
 
 from ipyvuetify import VuetifyTemplate
 from glue.core import HubListener
+from glue.core.subset import RangeSubsetState
 from jdaviz.core.template_mixin import (TableMixin, Table, IsValidWrapper, ValidatorMixin,
-                                        LoaderBannerMessagesMixin)
+                                        LayerSelect, LoaderBannerMessagesMixin,
+                                        PlotOptionsSyncState)
 
 
 def test_spectralsubsetselect(specviz_helper, spectrum1d):
@@ -668,3 +671,67 @@ class TestLoaderBannerMessagesMixin:
         with pytest.raises(ValueError, match='boom'):
             self.obj._loader_message('Failed', traceback=ValueError('boom'), raise_msg=True)
         assert len(self.obj.loader_message_items) == 4
+
+
+@pytest.mark.parametrize('glue_name', ['z', 'level', 'zoom'])
+def test_plot_options_sync_state_zoom_level_exact_match(glue_name):
+    glue_state = SimpleNamespace(**{glue_name: 10})
+    sync = PlotOptionsSyncState.__new__(PlotOptionsSyncState)
+    sync._plugin_traitlets = {}
+    sync._processing_change_from_glue = False
+    sync._processing_change_to_glue = False
+    sync._spinner = None
+    sync._glue_name = glue_name
+    sync._linked_states = [glue_state]
+    sync._update_mixed_state = lambda: None
+    sync.value = -5
+
+    sync._on_value_changed({'old': 10, 'new': -5})
+    assert getattr(glue_state, glue_name) == -5
+    assert sync.value == -5
+
+    sync.value = 'auto'
+    sync._on_value_changed({'old': -5, 'new': 'auto'})
+    assert getattr(glue_state, glue_name) == 'auto'
+
+
+def test_plot_options_sync_state_zoom_level_rejects_nonpositive():
+    glue_state = SimpleNamespace(zoom_level=10)
+    sync = PlotOptionsSyncState.__new__(PlotOptionsSyncState)
+    sync._plugin_traitlets = {}
+    sync._processing_change_from_glue = False
+    sync._processing_change_to_glue = False
+    sync._spinner = None
+    sync._glue_name = 'zoom_level'
+    sync._linked_states = [glue_state]
+    sync._update_mixed_state = lambda: None
+    sync.value = -5
+
+    sync._on_value_changed({'old': 10, 'new': -5})
+    assert glue_state.zoom_level == 10
+    assert sync.value == 10
+    assert sync._processing_change_to_glue is False
+
+    sync.value = 2
+    sync._on_value_changed({'old': 10, 'new': 2})
+    assert glue_state.zoom_level == 2
+
+
+@pytest.mark.parametrize(('config', 'expected'), [
+    ('config', True),
+    ('', True),
+    ('deconfigged', False),
+])
+def test_layer_select_not_spectral_subset_in_image_viewer_exact_config(config, expected):
+    class ImvizImageView:
+        pass
+
+    ls = LayerSelect.__new__(LayerSelect)
+    ls._plugin_traitlets = {}
+    ls._plugin = SimpleNamespace(config=config)
+    ls.filters = ['not_spectral_subset_in_image_viewer']
+    ls.viewer = ['v1']
+    ls._get_viewer = lambda name: ImvizImageView()
+
+    lyr = SimpleNamespace(subset_state=RangeSubsetState.__new__(RangeSubsetState))
+    assert ls._is_valid_item(lyr) is expected

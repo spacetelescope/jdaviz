@@ -95,7 +95,7 @@ class UnitConverterWithSpectral:
             list_of_units = set(list(map(str, u.Unit(units).find_equivalent_units(
                 include_prefix_units=True))) + all_flux_units + all_sb_units
                 )
-        elif cid.label in ("flux"):
+        elif cid.label == "flux":
             eqv = u.spectral_density(1 * u.m)  # Value does not matter here.
             all_flux_units = SPEC_PHOTON_FLUX_DENSITY_UNITS + ['ct']
             angle_units = supported_sq_angle_units()
@@ -130,7 +130,7 @@ class UnitConverterWithSpectral:
             equivs = all_flux_unit_conversion_equivs(pixar_sr=data.meta.get('_pixel_scale_factor'))
             return flux_unit_conversion(values, original_units, target_units,
                                         equivs, with_unit=False)
-        elif cid.label in ("flux"):
+        elif cid.label == "flux":
             try:
                 spec = data.get_object(cls=Spectrum)
             except RuntimeError:
