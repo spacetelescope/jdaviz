@@ -16,6 +16,7 @@ def test_mast_radius_units(deconfigged_helper, telescope, radius, unit):
     ldr.radius = radius
     ldr.radius_unit.selected = unit
     with patch('astroquery.mast.MastMissions') as missions:
+        missions.return_value._max_query_radius = 30 * u.arcmin
         ldr._query_single_coord(SkyCoord(10, 20, unit='deg'))
     assert missions.return_value.query_region.call_args.kwargs['radius'] == 15 * u.arcmin
 
