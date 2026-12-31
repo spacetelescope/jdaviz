@@ -93,12 +93,21 @@ class AstroqueryResolver(BaseConeSearchResolver):
             from astroquery.mast import MastMissions
 
             mission = MastMissions(mission=self.telescope.selected)
+
+            r_max = mission._max_query_radius
+            if radius > r_max:
+                self._loader_message(
+                    f"Radius for {self.telescope.selected} has max radius of {r_max}\' but got "
+                    f"{radius.to(u.arcmin)}, using {r_max}.",
+                    color='warning', raise_msg=True)
+                radius = r_max
+
             output = mission.query_region(skycoord_center, radius=radius)
 
         elif self.telescope.selected == 'SDSS':
             from astroquery.sdss import SDSS
 
-            r_max = 3 * u.arcmin
+            r_max = SDSS.MAX_CROSSID_RADIUS
             if radius > r_max:  # SDSS now has radius max limit
                 self._loader_message(
                     f"Radius for {self.telescope.selected} has max radius of {r_max}\' but got "
@@ -116,6 +125,7 @@ class AstroqueryResolver(BaseConeSearchResolver):
 
             Gaia.ROW_LIMIT = self.max_results
             output = Gaia.query_object(skycoord_center, radius=radius)
+
         else:
             # this can only occur in the API and therefore doesn't need to go through
             # _loader_message
