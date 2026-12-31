@@ -50,6 +50,8 @@ Bug Fixes
 - Fix issues with VO service specifications including FOV measures (radius vs diameter)
   and data format strings required for the query. [#4638]
 
+- The default search radius for the astroquery and VO loaders is now 1 arcmin instead of 1 degree. [#4638]
+
 Mosviz
 ^^^^^^
 
