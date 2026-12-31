@@ -88,47 +88,41 @@ class AstroqueryResolver(BaseConeSearchResolver):
         Returns an astropy Table (or None on failure / unsupported telescope).
         """
         radius = self.radius * u.Unit(self.radius_unit.selected)
+        # some archives have a maximum radius for queries
+        r_max = None
+        query_kwargs = {}
 
         if self.telescope.selected in ('JWST', 'HST'):
             from astroquery.mast import MastMissions
 
             mission = MastMissions(mission=self.telescope.selected)
-
             r_max = mission._max_query_radius
-            if radius > r_max:
-                self._loader_message(
-                    f"Radius for {self.telescope.selected} has max radius of {r_max}\' but got "
-                    f"{radius.to(u.arcmin)}, using {r_max}.",
-                    color='warning', raise_msg=True)
-                radius = r_max
-
-            output = mission.query_region(skycoord_center, radius=radius)
+            query_method = mission.query_region
 
         elif self.telescope.selected == 'SDSS':
             from astroquery.sdss import SDSS
 
             r_max = SDSS.MAX_CROSSID_RADIUS
-            if radius > r_max:  # SDSS now has radius max limit
-                self._loader_message(
-                    f"Radius for {self.telescope.selected} has max radius of {r_max}\' but got "
-                    f"{radius.to(u.arcmin)}, using {r_max}.",
-                    color='warning', raise_msg=True)
-                radius = r_max
-
-            # queries the region (based on the provided center point and radius)
-            # finds all the sources in that region
-            output = SDSS.query_region(skycoord_center, radius=radius,
-                                       data_release=20)
+            query_method = SDSS.query_region
+            query_kwargs = {'data_release': 20}  # Use DR20 for SDSS queries
 
         elif self.telescope.selected == 'Gaia':
             from astroquery.gaia import Gaia
 
             Gaia.ROW_LIMIT = self.max_results
-            output = Gaia.query_object(skycoord_center, radius=radius)
-
+            query_method = Gaia.query_object
         else:
             # this can only occur in the API and therefore doesn't need to go through
             # _loader_message
             raise NotImplementedError(f"Querying for {self.telescope.selected} is not supported.")
+
+        if r_max is not None and radius > r_max:
+            self._loader_message(
+                f"Radius for {self.telescope.selected} has max radius of {r_max}\' but got "
+                f"{radius.to(u.arcmin)}, using {r_max}.",
+                color='warning', raise_msg=True)
+            radius = r_max
+
+        output = query_method(skycoord_center, radius=radius, **query_kwargs)
 
         return output
