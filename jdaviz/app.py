@@ -56,7 +56,9 @@ from jdaviz.core.tools import ICON_DIR
 from jdaviz.utils import (SnackbarQueue, alpha_index, alpha_index_to_int, data_has_valid_wcs,
                           layer_is_table_data, layer_is_2d_spectrum, MultiMaskSubsetState,
                           _wcs_only_label, get_spatial_wcs)
-from jdaviz.core.custom_units_and_equivs import SPEC_PHOTON_FLUX_DENSITY_UNITS, enable_spaxel_unit
+from jdaviz.core.custom_units_and_equivs import (SPEC_PHOTON_FLUX_DENSITY_UNITS,
+                                                 enable_spaxel_unit,
+                                                 enable_variance_unit)
 from jdaviz.core.viewer_layout import (ViewerLayoutError, add_viewer, remove_viewer,
                                        rename_viewer, validate_and_normalize)
 from jdaviz.core.unit_conversion_utils import (is_unit_per_solid_angle,
@@ -70,6 +72,7 @@ from jdaviz.core.unit_conversion_utils import (is_unit_per_solid_angle,
 __all__ = ['PrivateApplication', 'ALL_JDAVIZ_CONFIGS', 'UnitConverterWithSpectral']
 
 enable_spaxel_unit()
+enable_variance_unit()
 
 # This shows up repeatedly when doing many operations, I think it's reasonable to disable it
 warnings.filterwarnings('ignore', message="The unit 'Angstrom' has been deprecated"

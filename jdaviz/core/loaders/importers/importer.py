@@ -21,7 +21,8 @@ from jdaviz.core.template_mixin import (AutoTextField,
 from jdaviz.core.user_api import ImporterUserApi
 from jdaviz.utils import (standardize_metadata,
                           _wcs_only_label,
-                          create_data_hash)
+                          create_data_hash,
+                          unit_safe_table_read)
 
 __all__ = ['BaseImporter', 'BaseImporterToDataCollection', 'BaseImporterToPlugin',
            'BaseCatalogImporter']
@@ -625,7 +626,7 @@ class BaseCatalogImporter(BaseImporterToDataCollection):
             table_types = (TableHDU, BinTableHDU)
 
             if len(table_ext) == 1 and isinstance(table_ext[0], table_types):
-                return QTable.read(table_ext[0])
+                return unit_safe_table_read(table_ext[0], table_class=QTable)
 
             elif len(table_ext) > 1 and all(isinstance(t, table_types) for t in table_ext):
                 # combine tables, only including columns that are common beween
