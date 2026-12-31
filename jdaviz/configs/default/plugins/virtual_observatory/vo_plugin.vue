@@ -1,5 +1,6 @@
 <template>
   <j-tray-plugin
+    :copy_api_icon="copy_api_icon"
     description='Download a data product from the Virtual Observatory'
     :link="'https://www.ivoa.net/astronomers/index.html'"
     :popout_button="popout_button">

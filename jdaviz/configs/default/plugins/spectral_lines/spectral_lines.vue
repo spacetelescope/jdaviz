@@ -1,5 +1,6 @@
 <template>
   <j-tray-plugin
+    :copy_api_icon="copy_api_icon"
     :description="docs_description || 'Plot spectral lines.'"
     :link="docs_link"
     :irrelevant_msg="irrelevant_msg"

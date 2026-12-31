@@ -983,6 +983,7 @@ class PluginTemplateMixin(TemplateMixin):
     """
     This base class can be inherited by all sidebar/tray plugins to expose common functionality.
     """
+    copy_api_icon = Unicode(read_icon(os.path.join(ICON_DIR, 'copyapi.svg'), 'svg+xml')).tag(sync=True)
     _plugin_name = None  # noqa overwritten by the registry - won't be populated by plugins instantiated directly
     _sidebar = 'plugins'  # noqa overwritten by the registry
     _subtab = None  # noqa overwritten by the registry

@@ -2,9 +2,69 @@
   <v-container
     class="tray-plugin"
     style="padding-left: 24px; padding-right: 24px; padding-top: 12px" >
-    <j-flex-row>
-      <div style="width: calc(100% - 32px)">
+    <j-flex-row align="center">
+      <div style="width: calc(100% - 88px)">
         <j-docs-link :link="link">{{ description }}</j-docs-link>
+      </div>
+
+      <div style="display: flex; align-items: center; position: relative; width: 52px; margin-right: 4px">
+        <j-tooltip :tooltipcontent="copied_api ? 'Copied API script' : 'Copy API script'">
+          <v-btn
+            icon
+            variant="text"
+            density="compact"
+            aria-label="Copy API script"
+            style="width: 32px; height: 32px; min-width: 32px; min-height: 32px; padding: 0"
+            @click="copyApi"
+          >
+            <img v-if="!copied_api" :src="copy_api_icon" width="20" class="invert-if-dark"/>
+            <v-icon v-else color="success">mdi-check</v-icon>
+          </v-btn>
+        </j-tooltip>
+        <v-menu location="bottom end" :close-on-content-click="false">
+          <template v-slot:activator="{ props }">
+            <v-btn
+              v-bind="props"
+              icon
+              variant="text"
+              density="compact"
+              aria-label="Show API snippet"
+              style="width: 18px; height: 32px; min-width: 20px; min-height: 32px; padding: 0; border-radius: 0; margin-left: -4px"
+            >
+              <v-icon size="18">mdi-chevron-down</v-icon>
+            </v-btn>
+          </template>
+          <v-list density="compact" style="width: 320px; max-width: 90vw; padding: 0 16px; background: #f2f2f2; color: #242424">
+            <div style="padding: 16px 0">
+              <p style="margin-bottom: 8px">
+                Copy and paste this Python code into a notebook cell to reproduce the current state of this plugin.
+              </p>
+              <div style="position: relative">
+                <textarea
+                  :value="api_snippet"
+                  readonly
+                  aria-label="API snippet"
+                  style="display: block; width: 100%; min-height: 100px; padding: 12px 44px 12px 12px; border: 1px solid #777; border-radius: 4px; box-sizing: border-box; resize: vertical; font-family: monospace"
+                ></textarea>
+                <div style="position: absolute; top: 4px; right: 4px">
+                  <j-tooltip :tooltipcontent="copied_api ? 'Copied API script' : 'Copy API script'">
+                    <v-btn
+                      icon
+                      variant="text"
+                      density="compact"
+                      aria-label="Copy API script"
+                      style="width: 18px; height: 18px; min-width: 18px; min-height: 18px; padding: 0"
+                      @click="copyApi"
+                    >
+                      <img v-if="!copied_api" :src="copy_api_icon" width="14"/>
+                      <v-icon v-else color="success">mdi-check</v-icon>
+                    </v-btn>
+                  </j-tooltip>
+                </div>
+              </div>
+            </div>
+          </v-list>
+        </v-menu>
       </div>
 
       <div style="width: 32px">
@@ -36,9 +96,21 @@
 <script>
 export default {
   props: ['config', 'plugin_key', 'irrelevant_msg', 'disabled_msg', 'description',
-          'api_hints_enabled', 'link', 'popout_button',
+          'api_hints_enabled', 'link', 'popout_button', 'copy_api_icon',
           'uses_active_status', 'keep_active', 'scroll_to'],
+  data() {
+    return {
+      copied_api: false,
+      api_snippet: 'API snippet here',
+    }
+  },
   methods: {
+    copyApi() {
+      navigator.clipboard.writeText(this.api_snippet).then(() => {
+        this.copied_api = true;
+        setTimeout(() => { this.copied_api = false; }, 1500);
+      });
+    },
     boolToString(b) {
       if (b) {
         return 'True'

@@ -1,5 +1,6 @@
 <template>
   <j-tray-plugin
+    :copy_api_icon="copy_api_icon"
     :description="docs_description"
     v-model:scroll_to="scroll_to">
 

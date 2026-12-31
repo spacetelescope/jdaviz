@@ -1,5 +1,6 @@
 <template>
   <j-tray-plugin
+    :copy_api_icon="copy_api_icon"
     plugin_key="Cross Dispersion Profile"
     :config="config"
     v-model:api_hints_enabled="api_hints_enabled"
