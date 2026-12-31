@@ -31,6 +31,7 @@ class FileResolver(BaseResolver):
         self.file_chooser_widget_el = FileBrowser(directory=self.file_chooser_dir,
                                                   selected=self.filepath_reactive,
                                                   on_path_select=self._on_file_chooser_path_changed,
+                                                  ellipsis='middle',
                                                   can_select=True)
         self.file_chooser_widget, rc = reacton.render(self.file_chooser_widget_el)
         super().__init__(*args, **kwargs)
