@@ -28,11 +28,28 @@ class _PixelMatchedZoomMixin(_MatchedZoomMixin):
     def _is_matched_viewer(self, viewer):
         return isinstance(viewer, CubevizImageView)
 
+    def on_limits_change(self, *args):
+        if not getattr(self.viewer.state, 'linked_by_wcs', False):
+            # aligned by pixels: the pixel zoom center/radius can be copied directly
+            super().on_limits_change(*args)
+            return
+
+        # When aligned by WCS, zoom_center_x/y and zoom_radius are in degrees and do not
+        # round-trip to the same limits, and each viewer can use a different orientation
+        # layer as reference data. Match the center and radius on the sky instead.
+        sky_radius = self.viewer._get_sky_radius()
+        if sky_radius is None:
+            return
+        sky_center = self.viewer._get_center_skycoord()
+        for viewer in self._iter_matched_viewers(include_self=False):
+            if getattr(viewer.state, 'linked_by_wcs', False):
+                viewer._set_sky_center_radius(sky_center, sky_radius)
+
 
 @viewer_tool
 class PixelMatchPanZoom(_PixelMatchedZoomMixin, PanZoom):
-    """Like MatchPanZoom in Imviz but without complicated
-    WCS linking logic because it is not needed for Cubeviz.
+    """Like MatchPanZoom in Imviz but for cube viewers, matching by pixels or,
+    when aligned by WCS, by the center and radius on the sky.
     """
     icon = os.path.join(ICON_DIR, 'panzoom_match.svg')
     tool_id = 'jdaviz:pixelpanzoommatch'
@@ -42,8 +59,8 @@ class PixelMatchPanZoom(_PixelMatchedZoomMixin, PanZoom):
 
 @viewer_tool
 class PixelMatchBoxZoom(_PixelMatchedZoomMixin, BoxZoom):
-    """Like MatchBoxZoom in Imviz but without complicated
-    WCS linking logic because it is not needed for Cubeviz.
+    """Like MatchBoxZoom in Imviz but for cube viewers, matching by pixels or,
+    when aligned by WCS, by the center and radius on the sky.
     """
     icon = os.path.join(ICON_DIR, 'zoom_box_match.svg')
     tool_id = 'jdaviz:pixelboxzoommatch'

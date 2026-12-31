@@ -6,21 +6,23 @@ import numpy as np
 
 from jdaviz.core.registries import viewer_registry
 from jdaviz.configs.cubeviz.plugins.mixins import WithSliceIndicator, WithSliceSelection
-from jdaviz.configs.default.plugins.viewers import JdavizViewerMixin
+from jdaviz.configs.default.plugins.viewers import (JdavizViewerMixin,
+                                                    WCSOrientationViewerMixin)
 from jdaviz.configs.specviz.plugins.viewers import Spectrum1DViewer
 from jdaviz.core.freezable_state import FreezableBqplotImageViewerState
 from jdaviz.configs.cubeviz.plugins.cube_listener import MINVOL
 from jdaviz.core.sonified_layers import (SonifiedDataLayerArtist,
                                          SonifiedLayerStateWidget,
                                          SonifiedLayerState)
-from jdaviz.utils import _is_image_spatial_subset
+from jdaviz.utils import _is_image_spatial_subset, is_wcs_only
 
 
 __all__ = ['CubevizImageView', 'CubevizProfileView']
 
 
 @viewer_registry("cubeviz-image-viewer", label="Image 2D (Cubeviz)")
-class CubevizImageView(JdavizViewerMixin, WithSliceSelection, BqplotImageView):
+class CubevizImageView(JdavizViewerMixin, WCSOrientationViewerMixin, WithSliceSelection,
+                       BqplotImageView):
     # categories: zoom resets, (zoom, pan), subset, select tools, shortcuts
     # NOTE: zoom and pan are merged here for space consideration and to avoid
     # overflow to second row when opening the tray
@@ -90,7 +92,8 @@ class CubevizImageView(JdavizViewerMixin, WithSliceSelection, BqplotImageView):
         # Make sure that the x_att is correct on data load
         ref_data = self.state.reference_data
         if ref_data and ref_data.ndim == 3:
-            for att_name in ["Right Ascension", "RA", "Galactic Longitude"]:
+            # NOTE: WCS-only orientation layers name their celestial components 'Lon'/'Lat'
+            for att_name in ["Right Ascension", "RA", "Galactic Longitude", "Lon"]:
                 if att_name in ref_data.component_ids():
                     x_att = att_name
                     self.state.x_att_world = ref_data.id[x_att]
@@ -114,6 +117,9 @@ class CubevizImageView(JdavizViewerMixin, WithSliceSelection, BqplotImageView):
 
     def add_subset(self, subset, *args, **kwargs):
         if _is_image_spatial_subset(subset):
+            return False
+        if is_wcs_only(subset.data):
+            # never highlight subsets of the placeholder pixels of WCS-only orientation layers
             return False
         return super().add_subset(subset, *args, **kwargs)
 

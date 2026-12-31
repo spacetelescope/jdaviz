@@ -13,16 +13,77 @@ import numpy as np
 from astropy import units as u
 from astropy import coordinates as coord
 from astropy.coordinates import SkyCoord
+from astropy.modeling import models
 from astropy.nddata import NDData
 from astropy.wcs import WCS
 from astropy.wcs.utils import proj_plane_pixel_scales
 
+from gwcs import coordinate_frames as cf
 from gwcs.wcs import WCS as GWCS
 
 from matplotlib.patches import Polygon
-from jdaviz.utils import _wcs_only_label
+from jdaviz.utils import _wcs_only_label, get_spatial_wcs, get_spatial_shape
 
 __all__ = ['get_compass_info', 'draw_compass_mpl']
+
+
+def _cube_spectral_axis(cube_data, spectral_axis_index=0):
+    """World values (as floats) and unit of the spectral axis of a cube, sampled at each
+    pixel along its spectral axis."""
+    coords = cube_data.coords
+    spectral_world_axis = next(
+        i for i, physical_type in enumerate(coords.world_axis_physical_types)
+        if (physical_type or '').startswith(('em.', 'spect.')))
+    # pixel (Cartesian) axes are in the reverse order of the array axes
+    spectral_pixel_axis = cube_data.ndim - 1 - spectral_axis_index
+    nz = cube_data.shape[spectral_axis_index]
+    pixel = [np.zeros(nz)] * cube_data.ndim
+    pixel[spectral_pixel_axis] = np.arange(nz)
+    values = np.asarray(coords.pixel_to_world_values(*pixel)[spectral_world_axis], dtype=float)
+    return values, u.Unit(coords.world_axis_units[spectral_world_axis])
+
+
+def _rotated_cube_wcs(cube_data, rotated_celestial_wcs, spectral_axis_index=0):
+    """Combine the (rotated, distortion-free) celestial FITS WCS ``rotated_celestial_wcs``
+    with the spectral axis of ``cube_data`` into a 3D GWCS, to be used as the WCS of the
+    WCS-only orientation layer of a cube.
+
+    The spectral axis is stored as a lookup table sampled from the cube, so this supports
+    cubes with FITS or GWCS coordinates and linear as well as tabular spectral axes.
+    The pixel axes follow the array layout of the cube: for ``spectral_axis_index=0``
+    (array shape ``(nz, ny, nx)``) the pixel inputs are ``(x, y, z)``, otherwise
+    (array shape ``(ny, nx, nz)``) they are ``(z, x, y)``.
+    """
+    w = rotated_celestial_wcs.wcs
+    # pixel -> intermediate world (deg) -> TAN -> sky; FITS CRPIX is 1-based
+    celestial = (models.Shift(1 - w.crpix[0]) & models.Shift(1 - w.crpix[1]) |
+                 models.AffineTransformation2D(matrix=rotated_celestial_wcs.pixel_scale_matrix) |
+                 models.Pix2Sky_TAN() |
+                 models.RotateNative2Celestial(w.crval[0], w.crval[1], w.lonpole))
+
+    spectral_values, spectral_unit = _cube_spectral_axis(cube_data, spectral_axis_index)
+    spectral = models.Tabular1D(points=np.arange(len(spectral_values)),
+                                lookup_table=spectral_values,
+                                bounds_error=False, fill_value=np.nan)
+
+    if spectral_axis_index == 0:
+        transform = celestial & spectral
+        axes_type = ('SPATIAL', 'SPATIAL', 'SPECTRAL')
+    elif spectral_axis_index == cube_data.ndim - 1:
+        # reorder the outputs (spectral, lon, lat) -> (lon, lat, spectral)
+        transform = (spectral & celestial) | models.Mapping((1, 2, 0))
+        axes_type = ('SPECTRAL', 'SPATIAL', 'SPATIAL')
+    else:  # pragma: no cover
+        raise ValueError("the spectral axis of a cube must be its first or last axis")
+
+    pixel_frame = cf.CoordinateFrame(naxes=3, axes_type=axes_type, axes_order=(0, 1, 2),
+                                     unit=(u.pix, u.pix, u.pix), name='pixel')
+    celestial_frame = cf.CelestialFrame(reference_frame=coord.ICRS(), axes_order=(0, 1),
+                                        axes_names=('lon', 'lat'), unit=(u.deg, u.deg))
+    spectral_frame = cf.SpectralFrame(axes_order=(2,), axes_names=('wavelength',),
+                                      unit=(spectral_unit,))
+    world_frame = cf.CompositeFrame([celestial_frame, spectral_frame], name='world')
+    return GWCS([(pixel_frame, transform), (world_frame, None)])
 
 
 def rotate_pt(x_arr, y_arr, theta_deg, xoff=0, yoff=0):
@@ -476,9 +537,13 @@ def _get_rotated_nddata_from_label(
     if data.coords is None:
         raise ValueError(f"{data_label} has no WCS for rotation.")
 
-    # transform WCS relative to the first loaded data entry:
-    wcs = data.coords
-    degn, dege, flip = get_compass_info(data.coords, data.shape)[-3:]
+    # transform WCS relative to the first loaded data entry (for cubes, only the
+    # celestial part of the WCS is rotated and the spectral axis is retained as-is):
+    wcs = get_spatial_wcs(data.coords)
+    if wcs is None:
+        raise ValueError(f"{data_label} has no spatial WCS for rotation.")
+    spatial_shape = get_spatial_shape(data)
+    degn, dege, flip = get_compass_info(wcs, spatial_shape)[-3:]
     has_east_left = flip
     has_north_up = True  # assumed
 
@@ -505,15 +570,37 @@ def _get_rotated_nddata_from_label(
         if has_north_up != target_wcs_north_up:
             cdelt_signs[lat_axis] = -1
 
-    return _prepare_rotated_nddata(
-        data.shape,
-        data.coords,
+    ndd = _prepare_rotated_nddata(
+        spatial_shape,
+        wcs,
         rotation_angle,
         refdata_shape,
         wcs_only_key=_wcs_only_label,
         data=data,
         cdelt_signs=cdelt_signs
     )
+
+    if data.ndim == 3:
+        # cubes need a 3D WCS-only reference layer so that the viewer can still
+        # slice along the spectral axis: combine the rotated celestial WCS with the
+        # original spectral WCS and place the spectral axis where the cube has it.
+        spectral_axis_index = data.meta.get('spectral_axis_index', 0)
+        cube_wcs = _rotated_cube_wcs(data, ndd.wcs, spectral_axis_index=spectral_axis_index)
+        nspec = data.shape[spectral_axis_index]
+        if spectral_axis_index == 0:
+            cube_shape = (nspec,) + tuple(refdata_shape)
+        else:
+            cube_shape = tuple(refdata_shape)[::-1] + (nspec,)
+        # no bounding box is set (the cube may extend beyond the placeholder array), but
+        # the shape allows deriving one where needed (see ``get_spatial_wcs``)
+        cube_wcs.array_shape = cube_shape
+        ndd = NDData(
+            data=np.nan * np.ones(cube_shape),
+            wcs=cube_wcs,
+            meta={**ndd.meta, 'spectral_axis_index': spectral_axis_index}
+        )
+
+    return ndd
 
 
 # This method comes from the jwst package:

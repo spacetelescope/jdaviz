@@ -8,6 +8,10 @@ New Features
 
 - Consolidate table viewer header into toolbar. [#4635]
 
+- Orientation plugin: added basic support for 3D spectral cube viewers (align by WCS,
+  default/North-up/custom orientations) when the cube has a spatial WCS (FITS or GWCS).
+  Images and cubes are aligned independently, each to their own default orientation layer. [#4616]
+
 Mosviz
 ^^^^^^
 

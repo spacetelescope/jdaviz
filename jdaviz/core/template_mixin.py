@@ -75,7 +75,7 @@ from jdaviz.utils import (
     get_subset_type, is_wcs_only, is_not_wcs_only, wcs_is_spectral,
     _wcs_only_label, layer_is_not_dq as utils_layer_is_not_dq,
     wildcard_match, layer_is_dq as utils_layer_is_dq, _is_image_spatial_subset,
-    get_spatial_wcs
+    get_spatial_wcs, viewer_supports_orientation
 )
 
 
@@ -3948,10 +3948,10 @@ class ApertureSubsetSelect(SubsetSelect):
         spatial_region = self.selected_spatial_region
         if not isinstance(spatial_region, PixelRegion):
             # when aligned by WCS, selected_spatial_region is a SkyRegion;
-            # retrieve the equivalent pixel region in the frame of the
-            # subset's parent data (the cube) instead
+            # retrieve the equivalent pixel region in the frame of the cube instead
             spatial_region = self._app.get_subsets(subset_name=self.selected,
-                                                   spatial_only=True)[0]['region']
+                                                   spatial_only=True,
+                                                   wrt_data=self.dataset.selected)[0]['region']
         center = (spatial_region.center.y,
                   spatial_region.center.x)
         aperture = regions2aperture(spatial_region)
@@ -4776,6 +4776,9 @@ class ViewerSelect(SelectPluginComponent):
 
         def is_imviz_image_viewer(viewer):
             return viewer.__class__.__name__ == 'ImvizImageView'
+
+        def supports_orientation(viewer):
+            return viewer_supports_orientation(viewer)
 
         def is_slice_selection_viewer(viewer):
             return isinstance(viewer, WithSliceSelection)

@@ -3,6 +3,7 @@ import astropy.units as u
 from functools import cached_property
 
 from jdaviz.core.marks import SliceIndicatorMarks
+from jdaviz.utils import is_wcs_only
 
 __all__ = ['WithSliceIndicator', 'WithSliceSelection']
 
@@ -68,6 +69,8 @@ class WithSliceSelection:
         # index in state.slices corresponding to the slice axis
         for layer in self.layers:
             data_obj = layer.layer.data
+            if is_wcs_only(data_obj):
+                continue
             if 'spectral_axis_index' in data_obj.meta:
                 return data_obj.meta['spectral_axis_index']
 
@@ -102,6 +105,8 @@ class WithSliceSelection:
         )
 
         for layer in self.layers:
+            if is_wcs_only(layer.layer.data):  # WCS-only layers only hold a placeholder array
+                continue
             coords = layer.layer.data.coords
             if hasattr(coords, 'temporal_wcs'):
                 data_units = coords.temporal_wcs.unit

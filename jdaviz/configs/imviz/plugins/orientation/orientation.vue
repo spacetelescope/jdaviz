@@ -23,14 +23,6 @@
         </v-alert>
 
         <v-alert
-          v-if="cube_is_loaded"
-          type='info'
-          style="margin-left: -12px; margin-right: -12px"
-        >
-          Orientation options apply to images only, not data cubes.
-        </v-alert>
-
-        <v-alert
           v-if="plugin_markers_exist && !need_clear_astrowidget_markers && !need_clear_subsets"
           type='warning'
           style="margin-left: -12px; margin-right: -12px; margin-bottom: 16px"
@@ -92,7 +84,7 @@
             label="Fast approximation"
             api_hint="plg.wcs_fast_approximation = "
             :api_hints_enabled="api_hints_enabled"
-            hint="Use fast approximation for WCS image alignment, if possible (accurate to <1 pixel)."
+            hint="Use fast approximation for WCS alignment, if possible (accurate to <1 pixel)."
           />
         </j-flex-row>
 
