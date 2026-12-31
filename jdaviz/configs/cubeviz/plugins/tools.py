@@ -2,7 +2,6 @@ import time
 import os
 
 import astropy.units as u
-from echo import delay_callback
 from glue.config import viewer_tool
 from glue.viewers.common.tool import CheckableTool
 import numpy as np
@@ -12,59 +11,10 @@ from jdaviz.core.events import SliceToolStateMessage, SliceSelectSliceMessage
 from jdaviz.core.tools import PanZoom, BoxZoom, _MatchedZoomMixin
 from jdaviz.configs.default.plugins.tools import ProfileFromCube
 from jdaviz.configs.cubeviz.plugins.viewers import CubevizImageView
-from jdaviz.utils import get_spatial_wcs
 
 __all__ = []
 
 ICON_DIR = os.path.join(os.path.dirname(__file__), '..', '..', '..', 'data', 'icons')
-
-
-def _get_viewer_spatial_wcs(viewer):
-    """Celestial WCS of the reference data of ``viewer``, or `None` if not available."""
-    return get_spatial_wcs(getattr(viewer.state.reference_data, 'coords', None))
-
-
-def _pixel_scale_at(wcs, x, y):
-    """Mean angular size of a pixel of the celestial ``wcs`` at pixel position (x, y)."""
-    center, right, up = (wcs.pixel_to_world(x + dx, y + dy)
-                         for dx, dy in ((0, 0), (1, 0), (0, 1)))
-    return np.sqrt(center.separation(right) * center.separation(up)).to(u.deg)
-
-
-def _get_sky_center_radius(viewer):
-    """Sky coordinate of the center of ``viewer`` and the angular distance from there to
-    its nearest edge, or `None` if they cannot be determined."""
-    wcs = _get_viewer_spatial_wcs(viewer)
-    state = viewer.state
-    limits = (state.x_min, state.x_max, state.y_min, state.y_max)
-    if wcs is None or None in limits or not np.all(np.isfinite(limits)):
-        return None
-
-    x_cen = 0.5 * (state.x_min + state.x_max)
-    y_cen = 0.5 * (state.y_min + state.y_max)
-    radius_pix = 0.5 * min(abs(state.x_max - state.x_min), abs(state.y_max - state.y_min))
-    return wcs.pixel_to_world(x_cen, y_cen), radius_pix * _pixel_scale_at(wcs, x_cen, y_cen)
-
-
-def _set_sky_center_radius(viewer, sky_center, sky_radius):
-    """Set the limits of ``viewer`` to the given center and radius on the sky, using the
-    orientation of its own reference data."""
-    wcs = _get_viewer_spatial_wcs(viewer)
-    if wcs is None:
-        return
-
-    x_cen, y_cen = wcs.world_to_pixel(sky_center)
-    radius_pix = (sky_radius / _pixel_scale_at(wcs, x_cen, y_cen)).to_value(
-        u.dimensionless_unscaled)
-    if not np.all(np.isfinite((x_cen, y_cen, radius_pix))) or radius_pix <= 0:
-        return
-
-    state = viewer.state
-    with delay_callback(state, 'x_min', 'x_max', 'y_min', 'y_max'):
-        state.x_min, state.x_max = float(x_cen - radius_pix), float(x_cen + radius_pix)
-        state.y_min, state.y_max = float(y_cen - radius_pix), float(y_cen + radius_pix)
-        # expand the longer axis to match the shape of this viewer
-        state._adjust_limits_aspect()
 
 
 class _PixelMatchedZoomMixin(_MatchedZoomMixin):
@@ -87,12 +37,13 @@ class _PixelMatchedZoomMixin(_MatchedZoomMixin):
         # When aligned by WCS, zoom_center_x/y and zoom_radius are in degrees and do not
         # round-trip to the same limits, and each viewer can use a different orientation
         # layer as reference data. Match the center and radius on the sky instead.
-        sky_region = _get_sky_center_radius(self.viewer)
-        if sky_region is None:
+        sky_radius = self.viewer._get_sky_radius()
+        if sky_radius is None:
             return
+        sky_center = self.viewer._get_center_skycoord()
         for viewer in self._iter_matched_viewers(include_self=False):
             if getattr(viewer.state, 'linked_by_wcs', False):
-                _set_sky_center_radius(viewer, *sky_region)
+                viewer._set_sky_center_radius(sky_center, sky_radius)
 
 
 @viewer_tool
@@ -260,5 +211,4 @@ class SpectrumPerSpaxel(ProfileFromCube):
             new_ymin = np.nanmin(y_values)
             new_ymax = np.nanmax(y_values)
             if np.all(np.isfinite([new_ymin, new_ymax])):
-                self._profile_viewer.set_limits(y_min=new_ymin * 0.8,
-                                                y_max=new_ymax * 1.2)
+                self._profile_viewer.set_limits(y_min=new_ymin * 0.8, y_max=new_ymax * 1.2)
