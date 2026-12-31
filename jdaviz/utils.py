@@ -1690,7 +1690,8 @@ def describe_connection_error(exc):
             return None
 
         if isinstance(exc, socket.gaierror):
-            return "DNS lookup failed"
+            # service hostnames are hard-coded, so a failed lookup usually means the user is offline
+            return "DNS lookup failed, check your network connection"
 
         if isinstance(exc, (ssl.SSLError, request_errors.SSLError, urllib3_errors.SSLError)):
             return "SSL connection failed"

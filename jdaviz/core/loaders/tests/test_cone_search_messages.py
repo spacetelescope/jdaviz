@@ -88,7 +88,7 @@ class TestConeSearchMessages:
         (RuntimeError('service is down'), None),
         (DALFormatError(cause=ConnectionError('offline')), 'Check your network connection'),
         (AstroqueryTimeoutError('Timeout limit of 600 exceeded.'), 'Connection timed out'),
-        (socket.gaierror('host not found'), 'DNS lookup failed'),
+        (socket.gaierror('host not found'), 'DNS lookup failed, check your network connection'),
         (HTTPError('Error 502: upstream failed'), 'HTTP 502: Bad Gateway'),
         (HTTPError('Error 400: invalid query'), None),
     ])
