@@ -156,6 +156,14 @@ Contributing
 We love contributions! ``jdaviz`` is open source,
 built on open source, and we'd love to have you hang out in our community.
 
+We encourage you to reach out to us in advance before working on an issue or feature.
+Especially with the prevalence of AI-assisted tools, this helps to ensure that submitted
+PRs are consistent with our plans and priorities for the overall project and reduces
+both the likelihood of wasted effort and the effort requirement to review PRs.
+
+Please note that although we do allow AI assistance, we require the PR author to at the
+least have read, understand, and stand by the full PR submission.
+
 **Imposter syndrome disclaimer**: We want your help. No, really.
 
 There may be a little voice inside your head that is telling you that you're not

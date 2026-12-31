@@ -4,14 +4,13 @@ so you do not need to remove them! -->
 <!-- Please be sure to check out our code of conduct,
 https://github.com/spacetelescope/jdaviz/blob/main/CODE_OF_CONDUCT.md . -->
 
+<!-- Before starting work on an issue, please comment on it to claim it and wait for maintainer confirmation. This helps avoid duplicated effort and ensures the proposed work aligns with the project's priorities. -->
+
 ### Description
 <!-- Provide a general description of what your pull request does.
 Complete the following sentence and add relevant details as you see fit. -->
 
-<!-- In addition please ensure that the pull request title is descriptive
-and allows maintainers to infer the applicable viz component(s). -->
-
-This pull request is to address ...
+This pull request...
 
 <!-- If the pull request closes any open issues you can add this.
 If you replace <Issue Number> with a number, GitHub will automatically link it.
@@ -20,24 +19,28 @@ the following line. -->
 
 Fixes #<Issue Number>
 
-### Change log entry
+### AI Disclosure
+<!-- Please select exactly one option and describe any AI use, including the tools used and how they contributed. If you did not use AI, write "None".-->
 
-- [ ] Is a change log needed? If yes, is it added to `CHANGES.rst`? If you want to avoid merge conflicts,
-  list the proposed change log here for review and add to `CHANGES.rst` before merge. If no, maintainer
-  should add a `no-changelog-entry-needed` label.
 
-### Checklist for package maintainer(s)
-<!-- This section is to be filled by package maintainer(s) who will
-review this pull request. -->
+- [ ] This PR was almost entirely AI generated
+- [ ] AI generated the majority of the changes, but all changes were read and reviewed by the PR author who understands and takes ownership of the submission.
+- [ ] AI was used to assist in writing the changes
+- [ ] AI was only used to diagnose/test
+- [ ] No AI was used
 
-This checklist is meant to remind the package maintainer(s) who will review this pull request of some common things to look for. This list is not exhaustive.
 
-- [ ] Are two approvals required? Branch protection rule does not check for the second approval. If a second approval is not necessary, please apply the `trivial` label.
-- [ ] Do the proposed changes actually accomplish desired goals? Also manually run the affected example notebooks, if necessary.
+**Details (tools and extent of use):**
+
+<!-- NOTE: We may not prioritize reviewing PRs that appear to be AI-generated, particularly when the contributor's own understanding, review, and testing are unclear. -->
+
+
+### PR Checklist
+- [ ] I have disclosed whether and how I used AI, including the tools and extent of use.
+- [ ] Is a change log needed? If yes, is it added to `CHANGES.rst`? If no, a maintainer will add a `no-changelog-entry-needed` label.
 - [ ] Do the proposed changes follow the [STScI Style Guides](https://github.com/spacetelescope/style-guides)?
 - [ ] Are tests added/updated as required? If so, do they follow the [STScI Style Guides](https://github.com/spacetelescope/style-guides)?
 - [ ] Are docs added/updated as required? If so, do they follow the [STScI Style Guides](https://github.com/spacetelescope/style-guides)?
 - [ ] If new remote data is added that uses MAST, is the URI added to the `cache-download.yml` workflow?
 - [ ] Did the CI pass? If not, are the failures related?
-- [ ] Is a milestone set? Set this to bugfix milestone if this is a bug fix and needs to be released ASAP; otherwise, set this to the next major release milestone. Bugfix milestone also needs an accompanying backport label.
-- [ ] After merge, any internal documentations need updating (e.g., JIRA, Innerspace)?
+- [ ] Is a milestone set? Set this to bugfix milestone if this is a bug fix and needs to be released ASAP; otherwise, set this to the next major release milestone.
