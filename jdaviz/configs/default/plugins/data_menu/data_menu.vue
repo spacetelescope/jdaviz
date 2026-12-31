@@ -201,7 +201,7 @@
                           </span>
                           <j-rename-text
                             :value="item.label"
-                            :show-pencil="true"
+                            :show-pencil="item.renameable !== false"
                             font-size="14px"
                             :rename-error-message="rename_error_messages[item.label] || ''"
                             :api-hint-rename="api_hints_enabled ? 'dm.rename(\'' + item.label + '\', \'<new_name>\')' : ''"

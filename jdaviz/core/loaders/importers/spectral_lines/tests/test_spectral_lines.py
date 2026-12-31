@@ -207,9 +207,15 @@ def test_load_spectral_lines_from_hdulist(deconfigged_helper):
     ldr.load()
 
     dc = deconfigged_helper._app.data_collection
-    assert len(dc) == 1
+    assert len(dc) == 2
+    source = next(data for data in dc if data.meta.get('_importer') == 'SpectralLinesImporter')
+    component = next(data for data in dc if data.meta.get('_importer') == 'SpectralLinesComponent')
+    assert component.meta['_spectral_line_source'] == source.uuid
+    assert component.meta['_spectral_line_component'] == 'default'
+    assert_quantity_allclose(component['observed wavelength:default'] * u.AA, table['wavelength'])
     tv = deconfigged_helper.viewers['Spectral Line Table']
     assert len(tv._obj.glue_viewer.layers) == 1
+    assert tv._obj.glue_viewer.layers[0].layer is source
 
 
 def test_hdulist_multiple_table_extensions_spectral_lines(deconfigged_helper):
@@ -286,12 +292,17 @@ def test_load_spectral_lines_from_fits_multiselect(deconfigged_helper):
     ldr.importer()
 
     dc = deconfigged_helper._app.data_collection
-    assert len(dc) == 1
-    qtab = dc[0].get_object(QTable)
+    assert len(dc) == 2
+    source = next(data for data in dc if data.meta.get('_importer') == 'SpectralLinesImporter')
+    component = next(data for data in dc if data.meta.get('_importer') == 'SpectralLinesComponent')
+    assert component.meta['_spectral_line_source'] == source.uuid
+    assert component.meta['_spectral_line_component'] == 'default'
+    qtab = source.get_object(QTable)
     assert len(qtab) == len(table1) + len(table2)
     assert_quantity_allclose(qtab['wavelength'][:len(table1)], table1['wavelength'])
     assert_quantity_allclose(qtab['wavelength'][len(table1):], table2['wavelength'])
     assert list(qtab['name']) == list(table1['name']) + list(table2['name'])
+    assert_quantity_allclose(component['observed wavelength:default'] * u.AA, qtab['wavelength'])
 
     # now test tables that don't share any common column names
     table3 = QTable({'wave2': [1.0, 2.0] * u.AA, 'label': ['A', 'B']})
