@@ -8,6 +8,8 @@ New Features
 
 - Consolidate table viewer header into toolbar. [#4635]
 
+- Improves the "add column" tool in the table viewer. [#4634]
+
 Mosviz
 ^^^^^^
 

@@ -83,9 +83,11 @@ Press the ``X`` next to ``TABLE SUBSET SELECTION`` to exit.
 
 Add Column 
 ----------
-Clicking on the add column |icon-column-add| icon opens up the toolbar.  Once open, you can type in a 
-column name and a fill value for the column.  Click the check mark next to the fill value to 
-create the column. 
+Clicking on the add column |icon-column-add| icon opens up the toolbar. Enter a column name,
+choose Float or String, and optionally enter a fill value. An empty float fill defaults to NaN;
+an empty string fill defaults to an empty string. Longer string values are truncated to
+32 characters with a warning.
+Click the check mark next to the fill value to create the column.
 
 Press the ``X`` next to ``ADD COLUMN`` to exit.  
 
